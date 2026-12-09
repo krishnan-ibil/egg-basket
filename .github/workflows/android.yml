@@ -46,7 +46,7 @@ jobs:
           UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
           UNITY_SERIAL: ${{ secrets.UNITY_SERIAL }}
         run: |
-          docker run --rm -v "$PWD":/project -e UNITY_LICENSE -e UNITY_EMAIL -e UNITY_PASSWORD -e UNITY_SERIAL unityci/editor:ubuntu-6000.6.12f1-android-4 bash /project/.github/ci/unity.sh
+          docker run --rm --shm-size=2g -v "$PWD":/project -e UNITY_LICENSE -e UNITY_EMAIL -e UNITY_PASSWORD -e UNITY_SERIAL unityci/editor:ubuntu-6000.6.12f1-android-4 bash /project/.github/ci/unity.sh
 
       # Post the key log lines as annotations so they can be read without opening the raw log.
       - name: Report
