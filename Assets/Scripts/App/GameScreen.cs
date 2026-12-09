@@ -875,7 +875,7 @@ namespace EggBasket.Main
             new[] { 0f, 0f, 1f, 1f, 0f }, new[] { 0.7f, 0f, 1f, 1f, 0f }, new[] { 0.76f, -10f, 0.94f, 1.08f, -28f },
             new[] { 0.83f, 3f, 1.1f, 0.88f, 4f }, new[] { 0.9f, -3f, 0.98f, 1.03f, 0f }, new[] { 1f, 0f, 1f, 1f, 0f },
         };
-        static readonly float[][] Lay =
+        static readonly float[][] LayKeys =
         {
             new[] { 0f, 0f, 1f, 1f, 0f }, new[] { 0.25f, -12f, 0.92f, 1.1f, -28f }, new[] { 0.55f, 4f, 1.12f, 0.86f, 8f },
             new[] { 0.8f, -3f, 0.98f, 1.03f, 0f }, new[] { 1f, 0f, 1f, 1f, 0f },
@@ -915,7 +915,7 @@ namespace EggBasket.Main
             var layAge = time - _layAt;
             if (layAge >= 0 && layAge < LaySec && motion)
             {
-                pose = Sample(Lay, layAge / LaySec);
+                pose = Sample(LayKeys, layAge / LaySec);
             }
             else if (idle)
             {
