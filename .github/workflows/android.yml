@@ -8,6 +8,9 @@ on:
 env:
   MEDIAPIPE_VERSION: 0.16.3
 
+permissions:
+  contents: write
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -51,6 +54,8 @@ jobs:
       # Post the key log lines as annotations so they can be read without opening the raw log.
       - name: Report
         if: always()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: bash .github/ci/report.sh
 
       - uses: actions/upload-artifact@v4
