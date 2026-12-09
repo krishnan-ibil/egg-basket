@@ -79,6 +79,7 @@ namespace EggBasket.Main
         void Awake()
         {
             Application.logMessageReceived += OnLogMessage;
+            Boot.Step("App.Awake");
             Application.targetFrameRate = 60;
             UnityEngine.Screen.sleepTimeout = SleepTimeout.NeverSleep;
             Data = Safe("Load save", SaveStore.Load) ?? new SaveData();
@@ -96,11 +97,14 @@ namespace EggBasket.Main
             Voice.IsOurOwnSound = () => Tts.IsSpeaking || Audio.IsBusy;
             Voice.OtherPromptOpen = () => Hand.Status == CameraStatus.Starting;
             Voice.Command += c => _current?.OnVoice(c);
+            Boot.Step("services ok");
         }
 
         void Start()
         {
+            Boot.Step("App.Start");
             _root = GetComponent<UIDocument>().rootVisualElement;
+            Boot.Step(_root == null ? "root NULL" : "root ok");
             _root.Clear();
             _root.style.flexGrow = 1;
             _root.focusable = true;
@@ -131,6 +135,8 @@ namespace EggBasket.Main
             try
             {
                 Show(new HomeScreen());
+                Boot.Step("home built (" + _host.childCount + " items)");
+                Boot.HomeShown = true;
             }
             catch (System.Exception e)
             {
