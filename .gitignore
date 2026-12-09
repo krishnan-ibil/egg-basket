@@ -1,0 +1,21 @@
+# Unity generated
+/[Ll]ibrary/
+/[Tt]emp/
+/[Oo]bj/
+/[Bb]uild/
+/[Bb]uilds/
+/[Ll]ogs/
+/[Uu]ser[Ss]ettings/
+/MemoryCaptures/
+*.csproj
+*.sln
+*.user
+*.pidb
+*.booproj
+*.apk
+*.aab
+build.log
+test-results.xml
+# The MediaPipe plugin tarball is large (290 MB); download it with tools/fetch-mediapipe.ps1
+/Packages/com.github.homuler.mediapipe-*.tgz
+import.log
