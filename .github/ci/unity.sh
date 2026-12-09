@@ -42,7 +42,8 @@ if [ -n "${UNITY_EMAIL:-}" ] && [ -n "${UNITY_PASSWORD:-}" ]; then
   fi
   note "STEP sign-in activation exit $?"
   # Every licensing line from the activation (minus anything with '@') so failures can be explained.
-  grep -iE "licens|entitlement|serial|activat|login|password|token" ci-logs/activate.log | grep -v '@' | grep -viE "serial [A-Z0-9]{2}-" | head -40 | sed 's/^/ACT /' >> ci-logs/summary.txt
+  grep -iE "fail|error|denied|invalid" ci-logs/activate.log | grep -v '@' | grep -viE "serial|token" | head -20 | sed 's/^/ACT /' >> ci-logs/summary.txt
+  if grep -q "Successfully activated" ci-logs/activate.log; then note "STEP licence activated"; fi
 fi
 
 unity-editor -batchmode -nographics -projectPath /project -runTests -testPlatform EditMode \
@@ -63,7 +64,14 @@ if [ -f Builds/EggBasket-unity.apk ]; then note "STEP apk $(du -h Builds/EggBask
 # Key lines for the annotation. Lines containing '@' are dropped so no email reaches the public annotation.
 cat ci-logs/*.log 2>/dev/null \
   | grep -E "[Ee]ntitlement|Activation|error CS|Exception:|\[EggBasket\] Build|Licens.*(fail|Fail|No valid|not |Error)|No valid Unity|Scripts have compiler errors|BuildFailedException|CommandInvokationFailure|error:|Error building" \
-  | grep -v '@' | sort | uniq | head -60 >> ci-logs/summary.txt
+  | grep -v '@' | grep -viE "serial|access token" | sort | uniq | head -60 >> ci-logs/summary.txt
+# The end of each log shows why Unity stopped (crash / abort).
+for f in tests build; do
+  if [ -f "ci-logs/$f.log" ]; then
+    echo "----- tail of $f.log" >> ci-logs/summary.txt
+    grep -v '@' "ci-logs/$f.log" | grep -viE "serial|access token" | grep -vE '^\s*$' | tail -45 >> ci-logs/summary.txt
+  fi
+done
 
 # Give the licence seat back when signed in, so seats are not used up.
 if [ -n "${UNITY_EMAIL:-}" ] && [ -n "${UNITY_PASSWORD:-}" ]; then
