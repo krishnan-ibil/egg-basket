@@ -69,3 +69,14 @@ jobs:
         with:
           name: unity-logs
           path: ci-logs/
+
+      # Attach the APK to the rolling 'unity-latest' release so it can be downloaded with a plain link.
+      - name: Publish APK to release
+        if: success()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release delete unity-latest --yes --cleanup-tag || true
+          gh release create unity-latest Builds/EggBasket-unity.apk \
+            --title "Egg Basket (Unity) - latest build" \
+            --notes "Built from ${GITHUB_SHA} by run ${GITHUB_RUN_ID}. Android 8+, ARM64."
