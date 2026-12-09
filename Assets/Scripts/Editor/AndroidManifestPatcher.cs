@@ -28,6 +28,16 @@ namespace EggBasket.EditorTools
 
             const string nl = "\n";
             var additions = new StringBuilder();
+            // Kid-safe / offline: make sure no library merges in network or purchase permissions.
+            if (!xml.Contains("xmlns:tools="))
+                xml = xml.Replace("<manifest ", "<manifest xmlns:tools=\"http://schemas.android.com/tools\" ");
+            foreach (var perm in new[] { "android.permission.INTERNET", "android.permission.ACCESS_NETWORK_STATE", "com.android.vending.BILLING" })
+            {
+                // Drop any plain declaration first so the file has a single element per permission.
+                xml = System.Text.RegularExpressions.Regex.Replace(xml,
+                    "\\s*<uses-permission[^>]*android:name=\"" + System.Text.RegularExpressions.Regex.Escape(perm) + "\"[^>]*/>", "");
+                additions.Append("  <uses-permission android:name=\"").Append(perm).Append("\" tools:node=\"remove\" />").Append(nl);
+            }
             foreach (var perm in new[] { "android.permission.CAMERA", "android.permission.RECORD_AUDIO", "android.permission.VIBRATE" })
             {
                 if (!xml.Contains("\"" + perm + "\""))
