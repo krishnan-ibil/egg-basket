@@ -47,6 +47,7 @@ jobs:
           UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
         with:
           testMode: editmode
+          customImage: unityci/editor:ubuntu-6000.6.12f1-base-4
           githubToken: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Build APK
@@ -57,6 +58,7 @@ jobs:
           UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
         with:
           targetPlatform: Android
+          customImage: unityci/editor:ubuntu-6000.6.12f1-android-4
           buildMethod: EggBasket.EditorTools.BuildScript.BuildAndroid
 
       - uses: actions/upload-artifact@v4
