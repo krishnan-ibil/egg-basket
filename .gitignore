@@ -19,3 +19,4 @@ test-results.xml
 # The MediaPipe plugin tarball is large (290 MB); download it with tools/fetch-mediapipe.ps1
 /Packages/com.github.homuler.mediapipe-*.tgz
 import.log
+ci-logs/
