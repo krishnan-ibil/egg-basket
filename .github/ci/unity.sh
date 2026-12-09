@@ -24,13 +24,25 @@ if [ -n "${UNITY_LICENSE:-}" ]; then
   done
   note "ULF features: $(grep -oE '<Feature Value="[^"]*"' "$ULF" | sed -E 's/.*Value="([^"]*)"/\1/' | tr '\n' ' ')"
 fi
+# Personal licence: like GameCI, take the serial out of the .ulf (DeveloperData is base64; the serial
+# follows a 4-byte prefix) and activate with serial + Unity ID. The serial is never printed.
+if [ -z "${UNITY_SERIAL:-}" ] && [ -n "${ULF:-}" ]; then
+  dev=$(ulf_value DeveloperData "$ULF")
+  if [ -n "$dev" ]; then
+    UNITY_SERIAL=$(printf '%s' "$dev" | base64 -d 2>/dev/null | tail -c +5)
+    note "STEP serial from ulf: $( [ -n "$UNITY_SERIAL" ] && echo found || echo missing ) (length ${#UNITY_SERIAL})"
+  fi
+fi
 if [ -n "${UNITY_EMAIL:-}" ] && [ -n "${UNITY_PASSWORD:-}" ]; then
+  rm -f "$LIC_DIR/Unity_lic.ulf"   # let the sign-in create a fresh licence for this machine
   if [ -n "${UNITY_SERIAL:-}" ]; then
     unity-editor -batchmode -nographics -quit -serial "$UNITY_SERIAL" -username "$UNITY_EMAIL" -password "$UNITY_PASSWORD" -logFile ci-logs/activate.log
   else
     unity-editor -batchmode -nographics -quit -username "$UNITY_EMAIL" -password "$UNITY_PASSWORD" -logFile ci-logs/activate.log
   fi
   note "STEP sign-in activation exit $?"
+  # Every licensing line from the activation (minus anything with '@') so failures can be explained.
+  grep -iE "licens|entitlement|serial|activat|login|password|token" ci-logs/activate.log | grep -v '@' | grep -viE "serial [A-Z0-9]{2}-" | head -40 | sed 's/^/ACT /' >> ci-logs/summary.txt
 fi
 
 unity-editor -batchmode -nographics -projectPath /project -runTests -testPlatform EditMode \
@@ -57,5 +69,11 @@ cat ci-logs/*.log 2>/dev/null \
 if [ -n "${UNITY_EMAIL:-}" ] && [ -n "${UNITY_PASSWORD:-}" ]; then
   unity-editor -batchmode -nographics -quit -returnlicense -username "$UNITY_EMAIL" -password "$UNITY_PASSWORD" -logFile /dev/null || true
 fi
+# Scrub the serial from everything we publish.
+if [ -n "${UNITY_SERIAL:-}" ]; then
+  grep -vF "$UNITY_SERIAL" ci-logs/summary.txt > ci-logs/summary.clean || true
+  mv ci-logs/summary.clean ci-logs/summary.txt
+fi
+rm -f ci-logs/activate.log   # may mention licence details; keep it out of the public artifact
 chmod -R a+rwX ci-logs Builds Library 2>/dev/null || true
 [ "$b" -eq 0 ] && [ -f Builds/EggBasket-unity.apk ]
