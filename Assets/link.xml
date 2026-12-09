@@ -1,0 +1,7 @@
+<!-- Keep code that IL2CPP stripping cannot see being used (JNI proxies called by name, JsonUtility types, MediaPipe). -->
+<linker>
+  <assembly fullname="Assembly-CSharp" preserve="all" />
+  <assembly fullname="EggBasket.Core" preserve="all" />
+  <assembly fullname="Mediapipe.Runtime" preserve="all" />
+  <assembly fullname="Google.Protobuf" preserve="all" />
+</linker>

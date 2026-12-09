@@ -53,16 +53,45 @@ namespace EggBasket.Main
         AppScreen _current;
         Rect _lastSafeArea;
 
+        // Startup problems are shown on screen (small red box) so a screenshot explains a blank app.
+        readonly System.Collections.Generic.List<string> _errors = new System.Collections.Generic.List<string>();
+        Label _errorText;
+
+        void OnLogMessage(string message, string stack, LogType type)
+        {
+            if (type != LogType.Exception && type != LogType.Error && type != LogType.Assert) return;
+            var first = stack?.Split('\n');
+            var line = message + (first != null && first.Length > 0 && first[0].Length > 0 ? "\n  at " + first[0] : "");
+            if (_errors.Count < 6) _errors.Add(line);
+            if (_errorText != null)
+            {
+                _errorText.text = string.Join("\n", _errors);
+                _errorText.parent.Hidden(false);
+            }
+        }
+
+        static T Safe<T>(string what, System.Func<T> make) where T : class
+        {
+            try { return make(); }
+            catch (System.Exception e) { Debug.LogError("[EggBasket] " + what + " failed: " + e); return null; }
+        }
+
         void Awake()
         {
+            Application.logMessageReceived += OnLogMessage;
             Application.targetFrameRate = 60;
             UnityEngine.Screen.sleepTimeout = SleepTimeout.NeverSleep;
-            Data = SaveStore.Load();
-            Audio = gameObject.AddComponent<SynthAudio>();
-            Hand = gameObject.AddComponent<HandTracker>();
-            Voice = gameObject.AddComponent<VoiceCommands>();
-            Tts = new Tts();
-            Haptics = new Haptics();
+            Data = Safe("Load save", SaveStore.Load) ?? new SaveData();
+            Audio = Safe("Audio", () => gameObject.AddComponent<SynthAudio>());
+            Hand = Safe("Camera", () => gameObject.AddComponent<HandTracker>());
+            Voice = Safe("Voice", () => gameObject.AddComponent<VoiceCommands>());
+            Tts = Safe("Speech", () => new Tts());
+            Haptics = Safe("Vibration", () => new Haptics());
+            if (Tts == null || Haptics == null || Audio == null || Hand == null || Voice == null)
+            {
+                Debug.LogError("[EggBasket] A service failed to start; see the message above.");
+                return;
+            }
             Tts.Spoken += ShowCaption;
             Voice.IsOurOwnSound = () => Tts.IsSpeaking || Audio.IsBusy;
             Voice.OtherPromptOpen = () => Hand.Status == CameraStatus.Starting;
@@ -91,7 +120,22 @@ namespace EggBasket.Main
             _safe.Add(_caption);
             _caption.Hidden(true);
 
-            Show(new HomeScreen());
+            var errorBox = Ui.Box("errors").Absolute(8, null, 8, 8).NoPick().Radius(8).Pad(10, 8).Bg(new Color(0.75f, 0.1f, 0.1f, 0.92f));
+            _errorText = Ui.Text("", 12, Color.white, Ui.Body, TextAnchor.UpperLeft);
+            _errorText.style.fontSize = 12; // diagnostics only, below the kid-safe minimum on purpose
+            errorBox.Add(_errorText);
+            _root.Add(errorBox);
+            errorBox.Hidden(_errors.Count == 0);
+            if (_errors.Count > 0) _errorText.text = string.Join("\n", _errors);
+
+            try
+            {
+                Show(new HomeScreen());
+            }
+            catch (System.Exception e)
+            {
+                Debug.LogException(e);
+            }
             _root.Focus();
         }
 
