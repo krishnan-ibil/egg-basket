@@ -36,7 +36,7 @@ namespace EggBasket.Main
                 var size = Mathf.Min(r.height, r.width / 3.4f);
                 Art.Hen(p, new Rect(r.center.x - size * 0.56f, r.y, size * 1.12f, size), T, T.Hens[0], -20);
             }).Size(260, 90));
-            c.Add(Ui.Text(name.Length > 0 ? $"Well done, {name}!" : "Well done!", 42, T.OnSurface, Ui.Display));
+            c.Add(Ui.Text(name.Length > 0 ? $"Well done, {name}!" : "Well done!", 32, T.OnSurface, Ui.Display));
 
             var stars = Ui.Box().Row(Justify.Center);
             for (var i = 0; i < _stars; i++)
@@ -49,9 +49,9 @@ namespace EggBasket.Main
             c.Add(stars);
 
             var card = Ui.Box().Bg(T.Surface).Radius(24).Ink(T.Ink, 3).Pad(32, 16).Column(Justify.Center, Align.Center);
-            card.Add(Ui.Text($"{_caught} {(_caught == 1 ? "egg" : "eggs")}", 40, T.OnSurface, Ui.Display));
-            if (_total > 0) card.Add(Ui.Text($"out of {_total}", 20, T.OnSurfaceVariant));
-            if (S.showScoreDetails) card.Add(Ui.Text($"Score {_points:N0}", 20, T.Primary, Ui.Mono));
+            card.Add(Ui.Text($"{_caught} {(_caught == 1 ? "egg" : "eggs")}", 32, T.OnSurface, Ui.Display));
+            if (_total > 0) card.Add(Ui.Text($"out of {_total}", 14, T.OnSurfaceVariant));
+            if (S.showScoreDetails) card.Add(Ui.Text($"Score {_points:N0}", 16, T.Primary, Ui.Mono));
             c.Add(card);
 
             var buttons = Ui.Box().Column();

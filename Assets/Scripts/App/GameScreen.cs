@@ -114,18 +114,18 @@ namespace EggBasket.Main
             hud.style.paddingBottom = 8;
 
             // Score card (simple egg count unless grown-ups turned on score details).
-            var card = Ui.Box().Bg(T.Surface).Radius(16).Ink(T.Ink).Pad(16, 8).Column();
+            var card = Ui.Box().Bg(T.Surface).Radius(12).Ink(T.Ink).Pad(14, 8).Column();
             var top = Ui.Box().Row();
-            _scoreTitle = Ui.Text("Eggs", 16, T.OnSurfaceVariant, Ui.BodyBold, TextAnchor.MiddleLeft);
+            _scoreTitle = Ui.Text("Eggs", 12, T.OnSurfaceVariant, Ui.BodyBold, TextAnchor.MiddleLeft);
             top.Add(_scoreTitle);
-            _streak = Ui.Text("x1", 16, T.OnAccent, Ui.Mono);
-            _streak.Bg(T.Accent).Radius(999).Ink(T.Ink, 2, false).Pad(8, 0);
+            _streak = Ui.Text("x1", 12, T.OnAccent, Ui.Mono);
+            _streak.Bg(T.Accent).Radius(999).Ink(T.Ink, 2, false).Pad(8, 1);
             _streak.style.marginLeft = 8;
             top.Add(_streak);
             card.Add(top);
-            _scoreValue = Ui.Text("0", 36, T.Primary, Ui.Display, TextAnchor.MiddleLeft);
+            _scoreValue = Ui.Text("0", 32, T.Primary, Ui.Display, TextAnchor.MiddleLeft);
             card.Add(_scoreValue);
-            _scoreSub = Ui.Text("", 16, T.OnSurfaceVariant, Ui.Mono, TextAnchor.MiddleLeft);
+            _scoreSub = Ui.Text("", 12, T.OnSurfaceVariant, Ui.Mono, TextAnchor.MiddleLeft);
             card.Add(_scoreSub);
             card.tooltip = "Eggs caught";
             hud.Add(card);
@@ -141,34 +141,36 @@ namespace EggBasket.Main
 
             var right = Ui.Box().Column(Justify.FlexStart, Align.FlexEnd);
             var row = Ui.Box().Row(Justify.FlexEnd);
-            _hearts = Ui.Box().Row().Bg(T.Surface).Radius(999).Ink(T.Ink).Pad(8, 6);
+            _hearts = Ui.Box().Row().Bg(T.Surface).Radius(999).Ink(T.Ink).Pad(8, 8);
             for (var i = 0; i < 3; i++)
             {
                 var idx = i;
-                _heartViews[i] = new VectorView((p, r) => Art.Heart(p, r, idx < _g.LivesLeft ? T.Error : WithAlpha(T.OnSurfaceVariant, 0.3f))).Size(24, 24);
+                _heartViews[i] = new VectorView((p, r) => Art.Heart(p, r, idx < _g.LivesLeft ? T.Error : WithAlpha(T.OnSurfaceVariant, 0.3f))).Size(20, 20);
                 _hearts.Add(_heartViews[i]);
             }
             _hearts.Hidden(_p.Lives == 0);
             row.Add(_hearts);
 
             _pauseBtn = Ui.Tap(TogglePause, "Pause game");
-            _pauseBtn.Bg(T.Surface).Radius(12).Ink(T.Ink).Column(Justify.Center, Align.Center);
-            _pauseBtn.Size(52, 52);
+            _pauseBtn.Bg(T.Surface).Radius(8).Ink(T.Ink).Column(Justify.Center, Align.Center);
+            _pauseBtn.Size(44, 44);
+            _pauseBtn.style.minWidth = _pauseBtn.style.minHeight = 44;
             _pauseBtn.style.marginLeft = 8;
             _pauseIcon = new VectorView((p, r) =>
             {
                 if (_phase == Phase.Playing) Art.PauseIcon(p, r, T.OnSurface);
                 else Art.PlayIcon(p, r, T.OnSurface);
-            }).Size(28, 28);
+            }).Size(20, 20);
             _pauseBtn.Add(_pauseIcon);
             row.Add(_pauseBtn);
             right.Add(row);
 
             _magnet = Ui.Tap(ToggleMagnet, "Magnet helper");
-            _magnet.Row(Justify.Center).Bg(T.Accent).Radius(999).Ink(T.Ink).Pad(10, 4);
+            _magnet.Row(Justify.Center).Bg(T.Accent).Radius(999).Ink(T.Ink).Pad(10, 6);
+            _magnet.style.minHeight = 32;
             _magnet.style.marginTop = 8;
-            _magnet.Add(new VectorView((p, r) => Art.Bolt(p, r, T.OnAccent)).Size(20, 20));
-            _magnetLabel = Ui.Text("Magnet Ready", 16, T.OnAccent, Ui.BodyBold).NoPick();
+            _magnet.Add(new VectorView((p, r) => Art.Bolt(p, r, T.OnAccent)).Size(16, 16));
+            _magnetLabel = Ui.Text("Magnet Ready", 12, T.OnAccent, Ui.BodyBold).NoPick();
             _magnetLabel.style.marginLeft = 4;
             _magnet.Add(_magnetLabel);
             _magnet.Hidden(!S.magnetButton);
@@ -186,7 +188,7 @@ namespace EggBasket.Main
             for (var i = 0; i < 3; i++)
             {
                 var hen = new HenActor(T, T.Hens[i], i);
-                hen.View.Size(70, 62);
+                hen.View.Size(56, 50);
                 var col = Ui.Box().Grow().Row(Justify.Center, Align.FlexEnd).NoPick();
                 col.Add(hen.View);
                 row.Add(col);
@@ -266,10 +268,10 @@ namespace EggBasket.Main
             _basket = new VectorView((p, r) => Art.Basket(p, r, T)).Absolute(0, 0);
             _arena.Add(_basket);
 
-            _card = Ui.Box().Absolute(24, null, 24).Bg(T.Surface).Radius(24).Ink(T.Ink, 3).Pad(20, 16).Column(Justify.Center, Align.Center);
+            _card = Ui.Box().Absolute(32, null, 32).Bg(T.Surface).Radius(16).Ink(T.Ink).Pad(20, 16).Column(Justify.Center, Align.Center);
             _card.style.top = Length.Percent(18);
-            _cardTitle = Ui.Text("", 30, T.OnSurface, Ui.Display);
-            _cardBody = Ui.Text("", 20, T.OnSurfaceVariant);
+            _cardTitle = Ui.Text("", 24, T.OnSurface, Ui.DisplayBold);
+            _cardBody = Ui.Text("", 14, T.OnSurfaceVariant);
             _cardButton = Ui.BigButton("Start", StartOrResume, T.Primary, T.OnPrimary, T.Ink, small: true);
             _cardButton.style.marginTop = 12;
             _cardButton.style.alignSelf = Align.Stretch;
@@ -311,22 +313,24 @@ namespace EggBasket.Main
         void BuildPauseSheet()
         {
             _overlay = Ui.Box().Fill().Bg(new Color(0, 0, 0, 0.4f)).Column(Justify.Center, Align.Center).Pad(24, 24);
-            _sheet = Ui.Box().Bg(T.Surface).Radius(24).Ink(T.Ink, 2).Pad(24, 20).Column();
+            _sheet = Ui.Box().Bg(T.Surface).Radius(16).Ink(T.Ink, 2).Pad(24, 20).Column();
             _sheet.style.width = Length.Percent(100);
-            _sheet.style.maxWidth = 420;
+            _sheet.style.maxWidth = 320;
             var head = Ui.Box().Row(Justify.SpaceBetween, Align.FlexStart);
             var titles = Ui.Box().Column().Grow();
-            titles.Add(Ui.Text("Resting", 30, T.OnSurface, Ui.Display, TextAnchor.MiddleLeft));
-            titles.Add(Ui.Text("Take a little break. Say start, or tap keep playing.", 18, T.OnSurfaceVariant, Ui.Body, TextAnchor.MiddleLeft));
+            titles.Add(Ui.Text("Paused", 24, T.OnSurface, Ui.DisplayBold, TextAnchor.MiddleLeft));
+            titles.Add(Ui.Text("Take a little break.", 14, T.OnSurfaceVariant, Ui.Body, TextAnchor.MiddleLeft));
             head.Add(titles);
             var close = Ui.Tap(StartOrResume, "Close");
-            close.Bg(T.SurfaceLow).Radius(12).Ink(T.Ink, 2, false).Column(Justify.Center, Align.Center);
-            close.Add(new VectorView((p, r) => Art.Close(p, r, T.OnSurface)).Size(22, 22));
+            close.Bg(T.SurfaceLow).Radius(8).Ink(T.Ink, 2, false).Column(Justify.Center, Align.Center);
+            close.Size(36, 36);
+            close.style.minWidth = close.style.minHeight = 36;
+            close.Add(new VectorView((p, r) => Art.Close(p, r, T.OnSurface)).Size(18, 18));
             head.Add(close);
             _sheet.Add(head);
-            var readout = Ui.Box().Bg(T.SurfaceLow).Radius(12).Ink(T.LaneLine, 2, false).Pad(12, 10);
+            var readout = Ui.Box().Bg(T.SurfaceLow).Radius(8).Ink(T.LaneLine, 2, false).Pad(12, 10);
             readout.style.marginTop = 16;
-            readout.Add(Ui.Text("", 18, T.OnSurface, Ui.Mono, TextAnchor.MiddleLeft));
+            readout.Add(Ui.Text("", 14, T.OnSurface, Ui.Mono, TextAnchor.MiddleLeft));
             readout.name = "readout";
             _sheet.Add(readout);
             var buttons = Ui.Box().Column();
@@ -523,7 +527,7 @@ namespace EggBasket.Main
         {
             var aw = _arena.layout.width;
             var ah = _arena.layout.height;
-            var bw = Mathf.Min(_p.BasketW * aw, 220);
+            var bw = Mathf.Min(_p.BasketW * aw, 120);
             var bh = bw * 52f / 96f;
             return ah - bh - 6 + bh * 8f / 52f;
         }
@@ -631,7 +635,7 @@ namespace EggBasket.Main
             var aw = _arena.layout.width;
             var ah = _arena.layout.height;
             if (aw <= 0) return;
-            var bw = Mathf.Min(_p.BasketW * aw, 220);
+            var bw = Mathf.Min(_p.BasketW * aw, 120);
             var bh = bw * 52f / 96f;
             _basket.style.width = bw;
             _basket.style.height = bh;
@@ -722,15 +726,8 @@ namespace EggBasket.Main
 
         void LayEgg(int henIndex)
         {
-            var hen = _hens[Mathf.Clamp(henIndex, 0, 2)];
-            hen.Lay(_time);
-            if (S.henVoice == HenVoice.Off) return;
-            _bubble.text = S.henVoice == HenVoice.Funny ? Strings.Pick(Strings.HenQuips) : "bok bok";
-            _bubble.style.fontSize = S.henVoice == HenVoice.Funny ? 22 : 18;
-            _bubble.Hidden(false);
-            _bubbleUntil = _time + 1.1f;
-            _bubbleHen = henIndex;
-            if (Motion && S.henVoice == HenVoice.Funny) SpawnFeathers(hen);
+            // The hen does her lay squash (and squawk); no comic speech bubble or feathers, as in the mockup.
+            _hens[Mathf.Clamp(henIndex, 0, 2)].Lay(_time);
         }
 
         void SpawnFeathers(HenActor hen)
@@ -809,18 +806,18 @@ namespace EggBasket.Main
                     Label tag = null;
                     if (egg.Kind == EggKind.Rotten)
                     {
-                        tag = Ui.Text("Dodge", 16, T.OnErrorContainer, Ui.BodyBold).NoPick();
+                        tag = Ui.Text("Dodge", 12, T.OnErrorContainer, Ui.Mono).NoPick();
                         tag.Bg(T.ErrorContainer);
                     }
                     else if (S.showScoreDetails && S.mode == GameMode.Classic)
                     {
                         var golden = egg.Kind == EggKind.Golden;
-                        tag = Ui.Text(golden ? $"+{GameEngine.GoldenPoints}" : $"+{GameEngine.NormalPoints}", 16, golden ? T.OnAccent : T.OnSurface, Ui.Mono).NoPick();
+                        tag = Ui.Text(golden ? $"+{GameEngine.GoldenPoints}" : $"+{GameEngine.NormalPoints}", 12, golden ? T.OnAccent : T.OnSurface, Ui.Mono).NoPick();
                         tag.Bg(golden ? T.Accent : T.Surface);
                     }
                     if (tag != null)
                     {
-                        tag.Radius(999).Ink(T.Ink, 2, false).Pad(8, 0);
+                        tag.Radius(999).Ink(T.Ink, 2, false).Pad(8, 1);
                         // Centred under the egg: a wide absolute row with the chip in the middle.
                         var wrap = Ui.Box().NoPick().Row(Justify.Center).Absolute(-40, null, -40);
                         wrap.style.top = Length.Percent(100);
@@ -853,8 +850,8 @@ namespace EggBasket.Main
 
         void AddPopup(float x, string text)
         {
-            var l = Ui.Text(text, 26, T.OnPrimary, Ui.BodyBold).NoPick();
-            l.Bg(T.Primary).Radius(999).Ink(T.Ink, 2).Pad(12, 4);
+            var l = Ui.Text(text, 12, T.OnPrimary, Ui.BodyBold).NoPick();
+            l.Bg(T.Primary).Radius(999).Ink(T.Ink, 2).Pad(10, 4);
             l.style.position = Position.Absolute;
             _arena.Add(l);
             _popups.Add(new Popup { Label = l, X = x, Y = RimY() - 70 });

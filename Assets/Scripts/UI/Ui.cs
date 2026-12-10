@@ -14,8 +14,8 @@ namespace EggBasket.UI
         public static Font BodyBold => _bodyBold ??= Resources.Load<Font>("Fonts/PlusJakartaSans-Bold");
         public static Font Mono => _mono ??= Resources.Load<Font>("Fonts/SpaceMono-Bold");
 
-        /// <summary>Kid-safe minimum text size (the mockup's 11–12 px labels are scaled up).</summary>
-        public const float MinText = 16f;
+        /// <summary>Smallest text size (the mockup's label-sm).</summary>
+        public const float MinText = 11f;
 
         public static T Font<T>(this T el, Font font) where T : VisualElement
         {
@@ -102,12 +102,16 @@ namespace EggBasket.UI
             return el;
         }
 
-        /// <summary>Ink border plus the mockup's 2 px solid drop shadow (drawn as a thicker bottom border).</summary>
+        /// <summary>
+        /// The mockup's 2 px ink outline. Its drop shadow is a faint 2 px offset (16 % ink), so "shadow" only
+        /// makes the bottom edge 1 px heavier instead of a solid black slab.
+        /// </summary>
         public static T Ink<T>(this T el, Color ink, float width = 2, bool shadow = true) where T : VisualElement
         {
             el.style.borderLeftWidth = el.style.borderRightWidth = el.style.borderTopWidth = width;
-            el.style.borderBottomWidth = shadow ? width + 2 : width;
-            el.style.borderLeftColor = el.style.borderRightColor = el.style.borderTopColor = el.style.borderBottomColor = ink;
+            el.style.borderBottomWidth = shadow ? width + 1 : width;
+            el.style.borderLeftColor = el.style.borderRightColor = el.style.borderTopColor = ink;
+            el.style.borderBottomColor = ink;
             return el;
         }
 
@@ -167,12 +171,12 @@ namespace EggBasket.UI
         public static Button BigButton(string label, Action onClick, Color bg, Color fg, Color ink, bool small = false)
         {
             var b = Tap(onClick, label);
-            b.Bg(bg).Radius(small ? 16 : 24).Ink(ink);
-            b.style.minHeight = small ? 60 : 84;
+            b.Bg(bg).Radius(small ? 10 : 14).Ink(ink);
+            b.style.minHeight = small ? 46 : 56;
             b.style.justifyContent = Justify.Center;
             b.style.alignItems = Align.Center;
-            b.Pad(16, 8);
-            var l = Text(label, small ? 22 : 32, fg, Display).NoPick();
+            b.Pad(16, 6);
+            var l = Text(label, small ? 15 : 20, fg, small ? BodyBold : DisplayBold).NoPick();
             b.Add(l);
             return b;
         }

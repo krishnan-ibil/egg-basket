@@ -186,5 +186,24 @@ namespace EggBasket.Tests
             Assert.AreEqual(a.Spawned, b.Spawned);
             Assert.AreEqual(a.Eggs.Select(e => e.X), b.Eggs.Select(e => e.X));
         }
+        [Test]
+        public void ClassicEggsSpeedUpEggByEgg()
+        {
+            var p = GameEngine.ParamsFrom(S(s => s.mode = GameMode.Classic), 0.5f);
+            var g = GameEngine.NewGame(p, 3);
+            Assert.AreEqual(1f, GameEngine.Ramp(g, p), 1e-5);
+            g.Spawned = 10;
+            Assert.AreEqual(1.9f, GameEngine.Ramp(g, p), 1e-4);
+        }
+
+        [Test]
+        public void FixedGameIsTenEggsAndThreeHearts()
+        {
+            var s = new Settings { sessionLength = 20, lives = false, speed = Speed.Slow };
+            s.Normalize();
+            var p = GameEngine.ParamsFrom(s, 0.5f);
+            Assert.AreEqual(10, p.Total);
+            Assert.AreEqual(3, p.Lives);
+        }
     }
 }

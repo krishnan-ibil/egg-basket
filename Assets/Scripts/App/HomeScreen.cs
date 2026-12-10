@@ -6,58 +6,8 @@ using UnityEngine.UIElements;
 
 namespace EggBasket.Main
 {
-    /// <summary>Press-and-hold button so a child can't open the grown-ups' settings by accident.</summary>
-    public sealed class HoldButton : VisualElement
-    {
-        readonly float _holdSec;
-        readonly Action _done;
-        readonly VisualElement _fill;
-        float _heldSince = -1;
-
-        public HoldButton(string title, string hint, float holdSec, Action done, Theme t)
-        {
-            _holdSec = holdSec;
-            _done = done;
-            this.Bg(t.Surface).Radius(24).Ink(t.Ink).Pad(16, 10).Column(Justify.Center, Align.Center);
-            style.minHeight = 72;
-            Add(Ui.Text(title, 22, t.OnSurface, Ui.Display).NoPick());
-            Add(Ui.Text(hint, 16, t.OnSurfaceVariant).NoPick());
-            var track = Ui.Box().Size(null, 8).Radius(4).Ink(t.Ink, 1, false).NoPick();
-            track.style.alignSelf = Align.Stretch;
-            track.style.marginTop = 6;
-            _fill = Ui.Box().Size(0, null).Bg(t.Primary).NoPick();
-            _fill.style.height = Length.Percent(100);
-            track.Add(_fill);
-            Add(track);
-            RegisterCallback<PointerDownEvent>(_ => _heldSince = Time.unscaledTime);
-            RegisterCallback<PointerUpEvent>(_ => Cancel());
-            RegisterCallback<PointerLeaveEvent>(_ => Cancel());
-            focusable = true;
-            tooltip = title + ". " + hint;
-        }
-
-        void Cancel()
-        {
-            _heldSince = -1;
-            _fill.style.width = Length.Percent(0);
-        }
-
-        public void Tick()
-        {
-            if (_heldSince < 0) return;
-            var k = Mathf.Clamp01((Time.unscaledTime - _heldSince) / _holdSec);
-            _fill.style.width = Length.Percent(k * 100);
-            if (k >= 1)
-            {
-                Cancel();
-                _done();
-            }
-        }
-    }
-
     public sealed class HomeScreen : AppScreen
     {
-        HoldButton _grownUps;
         readonly Button[] _controlCards = new Button[2];
         static readonly (ControlMode mode, string label, string hint)[] Controls =
         {
@@ -74,11 +24,11 @@ namespace EggBasket.Main
             Host.Add(scroll);
             var c = scroll.contentContainer;
 
-            var kicker = Ui.Text("CATCH THE EGGS!", 18, Theme.Hex("#C85A00"), Ui.BodyBold);
+            var kicker = Ui.Text("CATCH THE EGGS!", 12, Theme.Hex("#C85A00"), Ui.BodyBold);
             if (S.theme != ThemeName.Storybook) kicker.style.color = T.Primary;
             kicker.style.letterSpacing = 2;
             c.Add(kicker);
-            c.Add(Ui.Text("Egg Basket", 56, T.OnSurface, Ui.Display));
+            c.Add(Ui.Text("Egg Basket", 40, T.OnSurface, Ui.Display));
             c.Add(new VectorView((p, r) =>
             {
                 var size = Mathf.Min(r.width / 3.6f, r.height);
@@ -86,22 +36,22 @@ namespace EggBasket.Main
                 Art.Egg(p, new Rect(r.center.x - size * 0.25f, r.y + size * 0.25f, size * 0.55f, size * 0.7f), T, EggKind.Golden, EggColor.Blue, false, false);
                 Art.Basket(p, new Rect(r.center.x + size * 0.45f, r.y + size * 0.3f, size * 1.25f, size * 0.68f), T);
             }).Size(260, 72));
-            c.Add(Ui.Text($"Best score {S.bestScore:N0}", 24, T.OnSurface, Ui.BodyBold));
-            c.Add(Ui.Text("How do you want to play?", 26, T.OnSurface, Ui.DisplayBold));
+            c.Add(Ui.Text($"Best {S.bestScore:N0}", 14, T.OnSurfaceVariant, Ui.Mono));
+            c.Add(Ui.Text("How do you want to play?", 20, T.OnSurface, Ui.DisplayBold));
 
             var grid = Ui.Box().Row(Justify.Center);
-            grid.style.maxWidth = 520;
+            grid.style.maxWidth = 360;
             for (var i = 0; i < Controls.Length; i++)
             {
                 var (mode, label, hint) = Controls[i];
                 var card = Ui.Tap(() => PickControl(mode), label);
-                card.Radius(20).Ink(T.Ink).Column(Justify.Center, Align.Center).Pad(8, 10);
-                card.style.width = 170;
-                card.style.height = 140;
+                card.Radius(12).Ink(T.Ink).Column(Justify.Center, Align.Center).Pad(8, 10);
+                card.style.width = 148;
+                card.style.height = 118;
                 card.style.marginLeft = card.style.marginRight = 8;
-                card.Add(ControlIcon(mode).Size(56, 48).NoPick());
-                card.Add(Ui.Text(label, 22, T.OnSurface, Ui.BodyBold).NoPick());
-                card.Add(Ui.Text(hint, 16, T.OnSurfaceVariant, Ui.Body).NoPick());
+                card.Add(ControlIcon(mode).Size(44, 38).NoPick());
+                card.Add(Ui.Text(label, 16, T.OnSurface, Ui.BodyBold).NoPick());
+                card.Add(Ui.Text(hint, 12, T.OnSurfaceVariant, Ui.Body).NoPick());
                 _controlCards[i] = card;
                 grid.Add(card);
             }
@@ -110,13 +60,16 @@ namespace EggBasket.Main
 
             var play = Ui.BigButton("Play", Play, T.Primary, T.OnPrimary, T.Ink);
             play.style.alignSelf = Align.Stretch;
-            play.style.maxWidth = 520;
+            play.style.maxWidth = 320;
             c.Add(play);
 
-            _grownUps = new HoldButton(Strings.GrownUps, Strings.HoldToOpen, 1.2f, () => App.Show(new SettingsScreen()), T);
-            _grownUps.style.alignSelf = Align.Stretch;
-            _grownUps.style.maxWidth = 520;
-            c.Add(_grownUps);
+            // Camera only: re-run the reach set-up (there is no settings screen).
+            if (S.control == ControlMode.Hand && S.hasCalibration)
+            {
+                var reach = Ui.Tap(() => App.Show(new CalibrateScreen(thenPlay: false)), "Set up camera reach");
+                reach.Add(Ui.Text("Set up camera reach", 14, T.Primary, Ui.BodyBold).NoPick());
+                c.Add(reach);
+            }
             c.Gap(14);
 
             var name = S.childName.Trim();
@@ -193,7 +146,6 @@ namespace EggBasket.Main
             else App.Show(new GameScreen());
         }
 
-        public override void Tick(float dt) => _grownUps?.Tick();
 
         public override void OnVoice(VoiceCommand c)
         {

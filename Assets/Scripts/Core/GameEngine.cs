@@ -37,6 +37,8 @@ namespace EggBasket.Core
         public bool Adaptive;
         public bool BonusEggs;
         public float TimeLimitSec;
+        /// <summary>Classic: each new egg falls a bit faster (and comes a bit sooner) than the last.</summary>
+        public float RampPerEgg;
         /// <summary>Hearts for classic mode; 0 = off (default, kid-safe).</summary>
         public int Lives;
     }
@@ -96,7 +98,7 @@ namespace EggBasket.Core
         public const int GoldenPoints = 50;
 
         static float SpeedOf(Speed s) => s == Speed.Fast ? 0.27f : s == Speed.Medium ? 0.18f : 0.11f;
-        static float EggOf(EggSize s) => s == EggSize.Giant ? 0.22f : s == EggSize.Big ? 0.14f : 0.1f;
+        static float EggOf(EggSize s) => s == EggSize.Giant ? 0.22f : s == EggSize.Big ? 0.14f : 0.09f;
         static float BasketOf(BasketSize s) => s == BasketSize.ExtraWide ? 0.4f : s == BasketSize.Wide ? 0.3f : 0.22f;
 
         public static GameParams ParamsFrom(Settings s, float aspect)
@@ -104,7 +106,7 @@ namespace EggBasket.Core
             var lanes = s.lanes == LaneMode.Three || s.control == ControlMode.Voice;
             var sizeScale = aspect > 1 ? Math.Min(1f, 1.4f / aspect) : 1f;
             var basketW = BasketOf(s.basketSize) * sizeScale;
-            if (lanes) basketW = Math.Max(basketW, 0.3f);
+            if (lanes) basketW = Math.Max(basketW, 0.24f);
             var endless = s.mode == GameMode.Free;
             return new GameParams
             {
@@ -125,8 +127,12 @@ namespace EggBasket.Core
                 BonusEggs = s.bonusEggs,
                 TimeLimitSec = endless ? 0 : s.sessionMinutes * 60,
                 Lives = s.lives && s.mode == GameMode.Classic ? 3 : 0,
+                RampPerEgg = s.mode == GameMode.Classic ? 0.1f : 0,
             };
         }
+
+        /// <summary>Speed-up for the current egg: 1.0 for the first egg, +RampPerEgg for each one after it.</summary>
+        public static float Ramp(GameState g, GameParams p) => 1 + p.RampPerEgg * Math.Max(0, g.Spawned - 1);
 
         public static GameState NewGame(GameParams p, uint? seed = null)
         {
@@ -245,7 +251,8 @@ namespace EggBasket.Core
             g.ElapsedSec += dt;
             if (p.TimeLimitSec > 0 && g.ElapsedSec >= p.TimeLimitSec) return Finish(g, events);
             g.SinceSpawn += dt;
-            var spawnGap = p.SpawnGap / g.SpeedFactor;
+            var ramp = Ramp(g, p);
+            var spawnGap = p.SpawnGap / (g.SpeedFactor * ramp);
 
             if (p.Mode == GameMode.Guided && !g.GuidedTargetX.HasValue && g.Spawned < p.SpawnLimit &&
                 g.SinceSpawn + 1e-6f >= Math.Max(0, spawnGap - 1.5f))
@@ -280,7 +287,7 @@ namespace EggBasket.Core
                 }
                 else
                 {
-                    egg.Y = Math.Min(p.Calm ? p.CatchY : 1.2f, egg.Y + p.Speed * g.SpeedFactor * dt);
+                    egg.Y = Math.Min(p.Calm ? p.CatchY : 1.2f, egg.Y + p.Speed * g.SpeedFactor * ramp * dt);
                 }
 
                 var atRim = prevY < p.CatchY ? egg.Y >= p.CatchY : egg.Y >= p.CatchY && egg.Y < p.CatchY + 0.06f;

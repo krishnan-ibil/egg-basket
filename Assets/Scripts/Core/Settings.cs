@@ -46,9 +46,9 @@ namespace EggBasket.Core
         public int assist = 0;
         public bool adaptiveDifficulty = false;
         public bool bonusEggs = true;
-        public Speed speed = Speed.Slow;
-        public EggSize eggSize = EggSize.Big;
-        public BasketSize basketSize = BasketSize.Wide;
+        public Speed speed = Speed.Medium;
+        public EggSize eggSize = EggSize.Normal;
+        public BasketSize basketSize = BasketSize.Normal;
         public LaneMode lanes = LaneMode.Three;
         public int eggsAtOnce = 1;
         public int sessionLength = 10;
@@ -95,6 +95,19 @@ namespace EggBasket.Core
             mode = GameMode.Classic;
             if (control == ControlMode.Voice) control = ControlMode.Hand;
             voiceCommands = false;
+            // Fixed game (no settings screen): 10 eggs, 3 hearts, speed ramps up egg by egg from medium.
+            sessionLength = 10;
+            sessionMinutes = 0;
+            lives = true;
+            speed = Speed.Medium;
+            adaptiveDifficulty = false;
+            eggsAtOnce = 1;
+            lanes = LaneMode.Three;
+            eggSize = EggSize.Normal;
+            basketSize = BasketSize.Normal;
+            showScoreDetails = true;
+            bonusEggs = true;
+            magnetButton = true;
             if (layoutVersion < 2)
             {
                 showScoreDetails = true;
