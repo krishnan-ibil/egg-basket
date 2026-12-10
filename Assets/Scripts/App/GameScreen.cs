@@ -601,7 +601,7 @@ namespace EggBasket.Main
                 {
                     LayEgg(egg.Hen >= 0 ? egg.Hen : GameEngine.NearestLane(egg.X));
                     if (S.henVoice == HenVoice.Off) App.Audio.Play(Sfx.Spawn, pan);
-                    else App.Audio.PlayHen(S.henVoice, pan);
+                    else App.Audio.PlayHen(S.henVoice, pan, egg.Kind == EggKind.Golden);
                     _guidedX = null;
                     if (S.announceEggs) Say($"Egg on the {Where(egg)}!");
                     break;

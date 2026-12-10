@@ -19,6 +19,11 @@ namespace EggBasket.Platform
         readonly Dictionary<Sfx, AudioClip> _sfx = new Dictionary<Sfx, AudioClip>();
         readonly List<AudioClip> _henFunny = new List<AudioClip>();
         readonly List<AudioClip> _henSoft = new List<AudioClip>();
+        // Real hen recordings (public domain, Assets/Resources/Audio/Hen): short "buk-buk"s and the egg-song cackle.
+        readonly List<AudioClip> _henBuks = new List<AudioClip>();
+        AudioClip _henCackle;
+        AudioSource _henSrc;
+        int _lastBuk = -1;
         readonly System.Random _rng = new System.Random();
         AudioClip _beepLow, _beepHigh;
         int _next;
@@ -47,15 +52,47 @@ namespace EggBasket.Platform
             // Pre-render a few random hen voices so playing one never allocates.
             for (var i = 0; i < 6; i++) _henFunny.Add(Render("hen-funny-" + i, RenderHen(false)));
             for (var i = 0; i < 3; i++) _henSoft.Add(Render("hen-soft-" + i, RenderHen(true)));
+            foreach (var clip in Resources.LoadAll<AudioClip>("Audio/Hen"))
+            {
+                if (clip.name == "cackle") _henCackle = clip;
+                else _henBuks.Add(clip);
+            }
+            // One voice for the hens: a new lay cuts the previous cluck short instead of piling sounds up.
+            _henSrc = gameObject.AddComponent<AudioSource>();
+            _henSrc.playOnAwake = false;
+            _henSrc.spatialBlend = 0;
             _beepLow = Render("beep-low", Tone(new Buffer(0.08f), 520, 0.07f, Wave.Sine, 0, 0.3f, 0));
             _beepHigh = Render("beep-high", Tone(new Buffer(0.08f), 880, 0.07f, Wave.Sine, 0, 0.3f, 0));
         }
 
         public void Play(Sfx s, float pan = 0) => PlayClip(_sfx[s], pan);
 
-        public void PlayHen(HenVoice voice, float pan)
+        /// <summary>The hen above the egg clucks as she lays it. Golden eggs get the full "buk-buk-ba-GAWK" egg song.</summary>
+        public void PlayHen(HenVoice voice, float pan, bool bigCackle = false)
         {
-            if (voice == HenVoice.Off) return;
+            if (voice == HenVoice.Off || !Enabled) return;
+            if (_henBuks.Count > 0)
+            {
+                AudioClip clip;
+                if (bigCackle && _henCackle != null) clip = _henCackle;
+                else
+                {
+                    // Never the same clip twice in a row, so it sounds like a real hen and not a loop.
+                    var i = _rng.Next(_henBuks.Count);
+                    if (i == _lastBuk && _henBuks.Count > 1) i = (i + 1) % _henBuks.Count;
+                    _lastBuk = i;
+                    clip = _henBuks[i];
+                }
+                // Slight random pitch so repeats sound natural; softer if the "soft" hen voice is chosen.
+                _henSrc.Stop();
+                _henSrc.clip = clip;
+                _henSrc.panStereo = Mathf.Clamp(pan, -1, 1);
+                _henSrc.pitch = 0.94f + (float)_rng.NextDouble() * 0.12f;
+                _henSrc.volume = Volume * (voice == HenVoice.Soft ? 0.55f : 1f);
+                _henSrc.Play();
+                _busyUntil = Mathf.Max(_busyUntil, Time.unscaledTime + clip.length / _henSrc.pitch + 0.15f);
+                return;
+            }
             var list = voice == HenVoice.Funny ? _henFunny : _henSoft;
             PlayClip(list[_rng.Next(list.Count)], pan, 0.9f + (float)_rng.NextDouble() * 0.25f);
         }
