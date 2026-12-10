@@ -847,12 +847,12 @@ namespace EggBasket.Main
                 if (Mathf.Abs(_wing - wing) > 0.5f) { _wing = wing; View.Redraw(); }
                 return;
             }
-            View.style.rotate = new Rotate(Angle.Degrees(0));
             else if (idle)
             {
                 var k = Mathf.Repeat(time - _delay, _period) / _period;
                 pose = Sample(Hop, k);
             }
+            View.style.rotate = new Rotate(Angle.Degrees(0));
 
             // Reduced motion: a short static glow behind the hen instead of the bounce.
             var highlight = !motion && layAge >= 0 && layAge < 0.5f;
