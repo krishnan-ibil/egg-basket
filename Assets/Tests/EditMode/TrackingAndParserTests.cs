@@ -105,14 +105,36 @@ namespace EggBasket.Tests
         }
 
         [Test]
-        public void SettingsDefaultsAreKidSafe()
+        public void SettingsDefaultsMatchTheStorybookHud()
         {
             var s = new Settings();
             Assert.AreEqual(TrackPoint.Finger, s.trackPoint);
-            Assert.IsFalse(s.lives);
-            Assert.IsFalse(s.showScoreDetails);
-            Assert.IsFalse(s.bonusEggs);
-            Assert.AreEqual(GameMode.Calm, s.mode);
+            Assert.IsTrue(s.lives);
+            Assert.IsTrue(s.showScoreDetails);
+            Assert.IsTrue(s.bonusEggs);
+            Assert.IsTrue(s.magnetButton);
+            Assert.AreEqual(GameMode.Classic, s.mode);
+        }
+
+        [Test]
+        public void NormalizeKeepsClassicAndCameraOrTouch()
+        {
+            var s = new Settings { mode = GameMode.Calm, control = ControlMode.Voice, voiceCommands = true, showScoreDetails = false };
+            s.Normalize();
+            Assert.AreEqual(GameMode.Classic, s.mode);
+            Assert.AreEqual(ControlMode.Hand, s.control);
+            Assert.IsFalse(s.voiceCommands);
+            Assert.IsTrue(s.showScoreDetails); // old saves move to the new HUD once
+        }
+
+        [Test]
+        public void FilterHasLittleLagDuringAMove()
+        {
+            // Finger moving steadily at 2 screen widths per second, 30 samples/s: the filtered point should trail by < 4 %.
+            var f = Tracking.MakeFilter(1, TrackPoint.Finger);
+            double x = 0, v = 0;
+            for (var i = 0; i <= 12; i++) { x = 0.1 + i * (2.0 / 30); v = f.Filter(x, i * 1000.0 / 30); }
+            Assert.That(x - v, Is.LessThan(0.04));
         }
     }
 }

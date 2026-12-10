@@ -9,9 +9,9 @@ using UnityEngine.UIElements;
 namespace EggBasket.Main
 {
     /// <summary>
-    /// The storybook gameplay HUD (D:\eb\docs\design\gameplay-hud.html) with the kid-safe rules:
-    /// simple egg count by default (score/streak/Best only if grown-ups enable them), hearts only in classic with
-    /// lives on, "Let it fall" instead of "Dodge", gentle "Resting" pause sheet, reduced-motion aware animations.
+    /// The storybook gameplay HUD (D:\eb\docs\design\gameplay-hud.html): score card with streak and Best,
+    /// hearts + pause, "Magnet Ready" pill, three hens on the rafter, dashed lanes, points chips under the eggs
+    /// (+10 / +50 / Dodge), "Golden Catch!" toast and the woven basket. Classic mode, camera or touch control.
     /// </summary>
     public sealed class GameScreen : AppScreen
     {
@@ -31,6 +31,7 @@ namespace EggBasket.Main
         float _overrideUntil;
         float? _dragX;
         float _handHeld = 0.5f;
+        float _lastSampleTime = -1;
         OneEuro _filter;
         float _handSeenSince = -1, _handLostAt = -1;
         float _reachMin = 1, _reachMax = 0;
@@ -87,7 +88,6 @@ namespace EggBasket.Main
             page.Add(BuildHud());
             page.Add(BuildPerch());
             page.Add(BuildArena());
-            page.Add(BuildDock());
 
             // Overlay for the hen's speech bubble + feathers (drawn above everything, never catches taps).
             _fx = Ui.Box().Fill().NoPick();
@@ -130,6 +130,15 @@ namespace EggBasket.Main
             card.tooltip = "Eggs caught";
             hud.Add(card);
 
+            // Small camera self-view in the empty top-centre of the HUD (camera control only).
+            if (UsesHand)
+            {
+                _preview = new CameraPreview(App.Hand, T, 12);
+                _preview.Size(72, 54);
+                _preview.style.marginTop = 4;
+                hud.Add(_preview);
+            }
+
             var right = Ui.Box().Column(Justify.FlexStart, Align.FlexEnd);
             var row = Ui.Box().Row(Justify.FlexEnd);
             _hearts = Ui.Box().Row().Bg(T.Surface).Radius(999).Ink(T.Ink).Pad(8, 6);
@@ -141,14 +150,6 @@ namespace EggBasket.Main
             }
             _hearts.Hidden(_p.Lives == 0);
             row.Add(_hearts);
-
-            if (UsesHand)
-            {
-                _preview = new CameraPreview(App.Hand, T, 12);
-                _preview.Size(72, 54);
-                _preview.style.marginLeft = 8;
-                row.Add(_preview);
-            }
 
             _pauseBtn = Ui.Tap(TogglePause, "Pause game");
             _pauseBtn.Bg(T.Surface).Radius(12).Ink(T.Ink).Column(Justify.Center, Align.Center);
@@ -167,11 +168,12 @@ namespace EggBasket.Main
             _magnet.Row(Justify.Center).Bg(T.Accent).Radius(999).Ink(T.Ink).Pad(10, 4);
             _magnet.style.marginTop = 8;
             _magnet.Add(new VectorView((p, r) => Art.Bolt(p, r, T.OnAccent)).Size(20, 20));
-            _magnetLabel = Ui.Text("Magnet", 16, T.OnAccent, Ui.BodyBold).NoPick();
+            _magnetLabel = Ui.Text("Magnet Ready", 16, T.OnAccent, Ui.BodyBold).NoPick();
             _magnetLabel.style.marginLeft = 4;
             _magnet.Add(_magnetLabel);
             _magnet.Hidden(!S.magnetButton);
             _magnetOn = S.assist > 0;
+            _magnetLabel.text = _magnetOn ? "Magnet On" : "Magnet Ready";
             right.Add(_magnet);
             hud.Add(right);
             return hud;
@@ -241,8 +243,15 @@ namespace EggBasket.Main
             }
             void Drag(Vector2 world)
             {
-                if (_p.Lanes || _arena.layout.width <= 0) return;
-                _dragX = Mathf.Clamp01(_arena.WorldToLocal(world).x / _arena.layout.width);
+                if (_arena.layout.width <= 0) return;
+                var x = Mathf.Clamp01(_arena.WorldToLocal(world).x / _arena.layout.width);
+                if (_p.Lanes)
+                {
+                    // Lanes: move the moment the finger touches (a button click only fires on release).
+                    SetLane(x < 1f / 3f ? 0 : x > 2f / 3f ? 2 : 1, true);
+                    return;
+                }
+                _dragX = x;
                 _overrideLane = null;
                 _overrideUntil = Time.unscaledTime + (UsesHand ? 2.5f : 1e9f);
                 if (_phase == Phase.Ready && !UsesHand) StartOrResume();
@@ -383,7 +392,7 @@ namespace EggBasket.Main
         {
             _magnetOn = !_magnetOn;
             _p.Assist = _magnetOn ? Math.Max(2, S.assist) : 0;
-            _magnetLabel.text = _magnetOn ? "Magnet on" : "Magnet";
+            _magnetLabel.text = _magnetOn ? "Magnet On" : "Magnet Ready";
             App.Audio.Play(Sfx.Tap);
             Say(_magnetOn ? "Magnet on. Eggs will drift to your basket." : "Magnet off.");
         }
@@ -466,6 +475,7 @@ namespace EggBasket.Main
         {
             for (var i = 0; i < 3; i++)
             {
+                if (_pills[i] == null) continue;
                 var on = i == _lane;
                 _pills[i].Bg(on ? T.Primary : T.Surface);
                 var l = _pills[i].Q<Label>();
@@ -558,9 +568,14 @@ namespace EggBasket.Main
                 if (_handSeenSince < 0) _handSeenSince = now;
                 _reachMin = Mathf.Min(_reachMin, s.X);
                 _reachMax = Mathf.Max(_reachMax, s.X);
-                var filtered = (float)_filter.Filter(s.X, now * 1000.0);
-                var mapped = Tracking.MapToScreen(filtered, S.calMinX, S.calMaxX);
-                _handHeld = Tracking.DeadZone(mapped, _handHeld, S.trackPoint == TrackPoint.Finger ? 0.01f : 0.005f);
+                if (s.Time != _lastSampleTime)
+                {
+                    // Filter each camera sample once, stamped with its capture time (not the render frame).
+                    _lastSampleTime = s.Time;
+                    var filtered = (float)_filter.Filter(s.X, s.Time * 1000.0);
+                    var mapped = Tracking.MapToScreen(filtered, S.calMinX, S.calMaxX);
+                    _handHeld = Tracking.DeadZone(mapped, _handHeld, S.trackPoint == TrackPoint.Finger ? 0.008f : 0.005f);
+                }
 
                 if (_phase == Phase.Ready && now - _handSeenSince > 0.9f) StartOrResume();
                 else if (_phase == Phase.Paused && _pause == PauseReason.HandLost && now - _handSeenSince > 0.6f) StartOrResume();
@@ -594,7 +609,7 @@ namespace EggBasket.Main
                 SnapTo(lane);
                 if (_snapT < 1)
                 {
-                    _snapT = Mathf.Min(1, _snapT + dt / 0.12f);
+                    _snapT = Mathf.Min(1, _snapT + dt / 0.08f);
                     var e = 1 - Mathf.Pow(1 - _snapT, 3); // ≈ cubic-bezier(0.2, 0.8, 0.2, 1)
                     _displayX = Mathf.Lerp(_snapFrom, _snapTo, e);
                 }
@@ -607,7 +622,7 @@ namespace EggBasket.Main
                 else if (_overrideLane.HasValue) target = Tracking.Lanes[_overrideLane.Value];
                 else if (UsesHand && App.Hand.Status == CameraStatus.On) target = _handHeld;
                 else target = _displayX;
-                _displayX = Motion ? Mathf.Lerp(_displayX, target, 1 - Mathf.Exp(-dt * 25)) : target;
+                _displayX = Motion ? Mathf.Lerp(_displayX, target, 1 - Mathf.Exp(-dt * 40)) : target;
                 var nearest = Tracking.ToLane(_displayX, _lane);
                 if (nearest != _lane) { _lane = nearest; RefreshPills(); }
             }
@@ -790,15 +805,28 @@ namespace EggBasket.Main
                     var e = egg;
                     var view = new VectorView((p, r) => Art.Egg(p, r, T, e.Kind, e.Color, colourful, S.shapeMarkers)).Fill();
                     holder.Add(view);
+                    // Chip under the egg, as in the mockup: +10 (white), +50 (gold), Dodge (pink).
+                    Label tag = null;
                     if (egg.Kind == EggKind.Rotten)
                     {
-                        var tag = Ui.Text("Let it fall", 16, T.OnErrorContainer, Ui.BodyBold).NoPick();
-                        tag.Bg(T.ErrorContainer).Radius(999).Ink(T.Ink, 2, false).Pad(8, 0);
-                        tag.style.position = Position.Absolute;
-                        tag.style.top = Length.Percent(100);
-                        tag.style.left = -30;
-                        tag.style.right = -30;
-                        holder.Add(tag);
+                        tag = Ui.Text("Dodge", 16, T.OnErrorContainer, Ui.BodyBold).NoPick();
+                        tag.Bg(T.ErrorContainer);
+                    }
+                    else if (S.showScoreDetails && S.mode == GameMode.Classic)
+                    {
+                        var golden = egg.Kind == EggKind.Golden;
+                        tag = Ui.Text(golden ? $"+{GameEngine.GoldenPoints}" : $"+{GameEngine.NormalPoints}", 16, golden ? T.OnAccent : T.OnSurface, Ui.Mono).NoPick();
+                        tag.Bg(golden ? T.Accent : T.Surface);
+                    }
+                    if (tag != null)
+                    {
+                        tag.Radius(999).Ink(T.Ink, 2, false).Pad(8, 0);
+                        // Centred under the egg: a wide absolute row with the chip in the middle.
+                        var wrap = Ui.Box().NoPick().Row(Justify.Center).Absolute(-40, null, -40);
+                        wrap.style.top = Length.Percent(100);
+                        wrap.style.marginTop = 6;
+                        wrap.Add(tag);
+                        holder.Add(wrap);
                     }
                     _eggLayer.Add(holder);
                     _eggViews[egg.Id] = holder;

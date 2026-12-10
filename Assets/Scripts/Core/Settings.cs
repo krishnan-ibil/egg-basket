@@ -33,19 +33,19 @@ namespace EggBasket.Core
         public TrackPoint trackPoint = TrackPoint.Finger;
         public HandSide hand = HandSide.Either;
         /// <summary>0 = off … 3 = strong tremor smoothing.</summary>
-        public int smoothing = 2;
+        public int smoothing = 1;
         public bool hasCalibration = false;
         public float calMinX = 0.2f;
         public float calMaxX = 0.8f;
 
         // Game
-        public GameMode mode = GameMode.Calm;
+        public GameMode mode = GameMode.Classic;
         public EggColor targetColor = EggColor.Blue;
         public int countingGoal = 5;
         /// <summary>0 = off … 3 = strongest magnet assist.</summary>
         public int assist = 0;
         public bool adaptiveDifficulty = false;
-        public bool bonusEggs = false;
+        public bool bonusEggs = true;
         public Speed speed = Speed.Slow;
         public EggSize eggSize = EggSize.Big;
         public BasketSize basketSize = BasketSize.Wide;
@@ -54,10 +54,12 @@ namespace EggBasket.Core
         public int sessionLength = 10;
         public int sessionMinutes = 0;
 
-        // Storybook HUD extras — all OFF by default (kid-safe rules).
-        public bool showScoreDetails = false;
-        public bool lives = false;
-        public bool magnetButton = false;
+        // Storybook HUD (as in the gameplay mockup): score, streak, Best, hearts and the magnet pill are ON.
+        public bool showScoreDetails = true;
+        public bool lives = true;
+        public bool magnetButton = true;
+        /// <summary>Save-file layout version; older saves are moved to the current HUD defaults once.</summary>
+        public int layoutVersion;
         public bool henIdleMotion = true;
         public int bestScore = 0;
 
@@ -89,6 +91,19 @@ namespace EggBasket.Core
             voiceRate = voiceRate < 0.5f || voiceRate > 1.5f ? 0.9f : voiceRate;
             if (calMaxX - calMinX < 0.03f) { calMinX = 0.2f; calMaxX = 0.8f; hasCalibration = false; }
             if (childName == null) childName = "";
+            // This version is Classic only, controlled by camera (finger/hand) or touch.
+            mode = GameMode.Classic;
+            if (control == ControlMode.Voice) control = ControlMode.Hand;
+            voiceCommands = false;
+            if (layoutVersion < 2)
+            {
+                showScoreDetails = true;
+                lives = true;
+                magnetButton = true;
+                bonusEggs = true;
+                smoothing = Math.Min(smoothing, 1);
+                layoutVersion = 2;
+            }
         }
 
         static int Clamp(int v, int lo, int hi) => v < lo ? lo : v > hi ? hi : v;

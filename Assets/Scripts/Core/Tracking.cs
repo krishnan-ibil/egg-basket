@@ -54,12 +54,14 @@ namespace EggBasket.Core
 
     public static class Tracking
     {
+        // Positions are 0..1 of the screen, so a quick hand move is ~2-4 units/s. Beta has to be large for the
+        // cutoff to open up during a move (low lag), while minCutoff keeps a resting finger steady.
         static readonly (double minCutoff, double beta)[] Smoothing =
         {
             (30, 0),
-            (2.5, 0.4),
-            (1.0, 0.15),
-            (0.35, 0.05),
+            (3.0, 6.0),
+            (1.6, 3.0),
+            (0.8, 1.2),
         };
 
         /// <summary>
@@ -69,7 +71,7 @@ namespace EggBasket.Core
         public static OneEuro MakeFilter(int level, TrackPoint point = TrackPoint.Palm)
         {
             var (minCutoff, beta) = Smoothing[Math.Max(0, Math.Min(3, level))];
-            if (point == TrackPoint.Finger && level > 0) minCutoff *= 0.8;
+            if (point == TrackPoint.Finger && level > 0) minCutoff *= 0.85;
             return new OneEuro(minCutoff, beta);
         }
 

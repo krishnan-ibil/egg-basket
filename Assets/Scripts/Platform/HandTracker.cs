@@ -147,7 +147,7 @@ namespace EggBasket.Platform
                 var options = new HandLandmarkerOptions(
                     new BaseOptions(BaseOptions.Delegate.CPU, modelAssetBuffer: _model),
                     RunningMode.LIVE_STREAM,
-                    numHands: 2,
+                    numHands: Side == HandSide.Either ? 1 : 2, // one hand is faster; two only to pick left/right
                     minHandDetectionConfidence: 0.5f,
                     minHandPresenceConfidence: 0.5f,
                     minTrackingConfidence: 0.5f,
@@ -311,7 +311,7 @@ namespace EggBasket.Platform
         void CheckLight()
         {
             if (Time.unscaledTime < _nextLightCheck || _cam == null) return;
-            _nextLightCheck = Time.unscaledTime + 1.5f;
+            _nextLightCheck = Time.unscaledTime + 5f; // reading camera pixels is slow, so check rarely
             try
             {
                 _lightBuf = _cam.GetPixels32(_lightBuf);

@@ -58,8 +58,12 @@ namespace EggBasket.Main
     public sealed class HomeScreen : AppScreen
     {
         HoldButton _grownUps;
-        readonly Button[] _modeCards = new Button[6];
-        static readonly GameMode[] Modes = { GameMode.Classic, GameMode.Calm, GameMode.Guided, GameMode.Colour, GameMode.Counting, GameMode.Free };
+        readonly Button[] _controlCards = new Button[2];
+        static readonly (ControlMode mode, string label, string hint)[] Controls =
+        {
+            (ControlMode.Hand, "Camera", "Point your finger"),
+            (ControlMode.Touch, "Touch", "Tap or drag"),
+        };
 
         protected override void Build()
         {
@@ -70,12 +74,11 @@ namespace EggBasket.Main
             Host.Add(scroll);
             var c = scroll.contentContainer;
 
-            var kicker = Ui.Text("A GENTLE CATCHING GAME", 18, T.Accent == Color.white ? T.Primary : Theme.Hex("#C85A00"), Ui.BodyBold);
+            var kicker = Ui.Text("CATCH THE EGGS!", 18, Theme.Hex("#C85A00"), Ui.BodyBold);
             if (S.theme != ThemeName.Storybook) kicker.style.color = T.Primary;
             kicker.style.letterSpacing = 2;
             c.Add(kicker);
-            var title = Ui.Text("Egg Basket", 56, T.OnSurface, Ui.Display);
-            c.Add(title);
+            c.Add(Ui.Text("Egg Basket", 56, T.OnSurface, Ui.Display));
             c.Add(new VectorView((p, r) =>
             {
                 var size = Mathf.Min(r.width / 3.6f, r.height);
@@ -83,29 +86,27 @@ namespace EggBasket.Main
                 Art.Egg(p, new Rect(r.center.x - size * 0.25f, r.y + size * 0.25f, size * 0.55f, size * 0.7f), T, EggKind.Golden, EggColor.Blue, false, false);
                 Art.Basket(p, new Rect(r.center.x + size * 0.45f, r.y + size * 0.3f, size * 1.25f, size * 0.68f), T);
             }).Size(260, 72));
-            c.Add(Ui.Text($"{App.Data.totalStars} stars collected", 24, T.OnSurface, Ui.BodyBold));
-            c.Add(Ui.Text("Choose a game", 26, T.OnSurface, Ui.DisplayBold));
+            c.Add(Ui.Text($"Best score {S.bestScore:N0}", 24, T.OnSurface, Ui.BodyBold));
+            c.Add(Ui.Text("How do you want to play?", 26, T.OnSurface, Ui.DisplayBold));
 
-            var grid = Ui.Box().Row(Justify.Center).NoPick();
-            grid.pickingMode = PickingMode.Position;
-            grid.style.flexWrap = Wrap.Wrap;
+            var grid = Ui.Box().Row(Justify.Center);
             grid.style.maxWidth = 520;
-            for (var i = 0; i < Modes.Length; i++)
+            for (var i = 0; i < Controls.Length; i++)
             {
-                var mode = Modes[i];
-                var card = Ui.Tap(() => PickMode(mode), Strings.ModeLabel(mode));
-                card.Radius(20).Ink(T.Ink).Column(Justify.Center, Align.Center).Pad(8, 8);
-                card.style.width = 150;
-                card.style.height = 116;
-                card.style.marginLeft = card.style.marginRight = 6;
-                card.style.marginTop = card.style.marginBottom = 6;
-                card.Add(ModeIcon(mode).Size(48, 44));
-                card.Add(Ui.Text(Strings.ModeLabel(mode), 20, T.OnSurface, Ui.BodyBold).NoPick());
-                _modeCards[i] = card;
+                var (mode, label, hint) = Controls[i];
+                var card = Ui.Tap(() => PickControl(mode), label);
+                card.Radius(20).Ink(T.Ink).Column(Justify.Center, Align.Center).Pad(8, 10);
+                card.style.width = 170;
+                card.style.height = 140;
+                card.style.marginLeft = card.style.marginRight = 8;
+                card.Add(ControlIcon(mode).Size(56, 48).NoPick());
+                card.Add(Ui.Text(label, 22, T.OnSurface, Ui.BodyBold).NoPick());
+                card.Add(Ui.Text(hint, 16, T.OnSurfaceVariant, Ui.Body).NoPick());
+                _controlCards[i] = card;
                 grid.Add(card);
             }
             c.Add(grid);
-            RefreshModes();
+            RefreshControls();
 
             var play = Ui.BigButton("Play", Play, T.Primary, T.OnPrimary, T.Ink);
             play.style.alignSelf = Align.Stretch;
@@ -122,75 +123,66 @@ namespace EggBasket.Main
             Say(name.Length > 0 ? $"Hello {name}! Welcome to Egg Basket. Press play to start." : Strings.Welcome);
         }
 
-        VectorView ModeIcon(GameMode mode)
+        VectorView ControlIcon(ControlMode mode)
         {
             return new VectorView((p, r) =>
             {
                 var cx = r.center.x;
                 var cy = r.center.y;
                 var m = Mathf.Min(r.width, r.height);
-                switch (mode)
+                p.lineWidth = 3;
+                p.strokeColor = T.Ink;
+                if (mode == ControlMode.Hand)
                 {
-                    case GameMode.Classic:
-                        Art.Egg(p, new Rect(cx - m * 0.33f, r.y, m * 0.66f, m * 0.8f), T, EggKind.Normal, EggColor.Blue, false, false);
-                        break;
-                    case GameMode.Calm:
-                        p.fillColor = T.Accent;
-                        p.BeginPath(); p.Arc(new Vector2(cx, cy), m * 0.38f, Angle.Degrees(0), Angle.Degrees(360)); p.Fill();
-                        p.fillColor = S.mode == GameMode.Calm ? T.Primary : T.Surface;
-                        p.BeginPath(); p.Arc(new Vector2(cx + m * 0.17f, cy - m * 0.12f), m * 0.32f, Angle.Degrees(0), Angle.Degrees(360)); p.Fill();
-                        break;
-                    case GameMode.Guided:
-                        p.lineWidth = m * 0.08f;
-                        foreach (var (rad, col) in new[] { (0.42f, T.Error), (0.27f, T.Surface), (0.12f, T.Error) })
-                        {
-                            p.fillColor = col;
-                            p.BeginPath(); p.Arc(new Vector2(cx, cy), m * rad, Angle.Degrees(0), Angle.Degrees(360)); p.Fill();
-                        }
-                        break;
-                    case GameMode.Colour:
-                        var cols = new[] { EggColor.Blue, EggColor.Red, EggColor.Yellow, EggColor.Green };
-                        for (var i = 0; i < 4; i++)
-                        {
-                            p.fillColor = Theme.EggColorOf(cols[i]);
-                            var dx = (i % 2 == 0 ? -1 : 1) * m * 0.2f;
-                            var dy = (i < 2 ? -1 : 1) * m * 0.2f;
-                            p.BeginPath(); p.Arc(new Vector2(cx + dx, cy + dy), m * 0.17f, Angle.Degrees(0), Angle.Degrees(360)); p.Fill();
-                        }
-                        break;
-                    case GameMode.Counting:
-                        for (var i = 0; i < 3; i++)
-                            Art.Egg(p, new Rect(cx - m * 0.55f + i * m * 0.37f, cy - m * 0.25f, m * 0.34f, m * 0.42f), T, EggKind.Normal, EggColor.Blue, false, false);
-                        break;
-                    default:
-                        Art.StarIcon(p, new Rect(cx - m * 0.4f, cy - m * 0.4f, m * 0.8f, m * 0.8f), T.Accent, T.Ink);
-                        break;
+                    // Camera: body + lens
+                    p.fillColor = T.Surface;
+                    p.BeginPath();
+                    p.MoveTo(new Vector2(cx - m * 0.55f, cy - m * 0.3f));
+                    p.LineTo(new Vector2(cx + m * 0.55f, cy - m * 0.3f));
+                    p.LineTo(new Vector2(cx + m * 0.55f, cy + m * 0.4f));
+                    p.LineTo(new Vector2(cx - m * 0.55f, cy + m * 0.4f));
+                    p.ClosePath();
+                    p.Fill(); p.Stroke();
+                    p.fillColor = T.Primary;
+                    p.BeginPath(); p.Arc(new Vector2(cx, cy + m * 0.05f), m * 0.22f, Angle.Degrees(0), Angle.Degrees(360)); p.Fill(); p.Stroke();
+                    p.fillColor = T.Accent;
+                    p.BeginPath(); p.Arc(new Vector2(cx + m * 0.38f, cy - m * 0.16f), m * 0.06f, Angle.Degrees(0), Angle.Degrees(360)); p.Fill();
+                }
+                else
+                {
+                    // Touch: fingertip with tap ripples
+                    p.strokeColor = T.Primary;
+                    p.BeginPath(); p.Arc(new Vector2(cx, cy), m * 0.42f, Angle.Degrees(0), Angle.Degrees(360)); p.Stroke();
+                    p.BeginPath(); p.Arc(new Vector2(cx, cy), m * 0.28f, Angle.Degrees(0), Angle.Degrees(360)); p.Stroke();
+                    p.fillColor = T.Accent;
+                    p.strokeColor = T.Ink;
+                    p.BeginPath(); p.Arc(new Vector2(cx, cy), m * 0.14f, Angle.Degrees(0), Angle.Degrees(360)); p.Fill(); p.Stroke();
                 }
             });
         }
 
-        void PickMode(GameMode mode)
+        void PickControl(ControlMode mode)
         {
-            S.mode = mode;
+            S.control = mode;
             App.Save();
             App.Audio.Play(Platform.Sfx.Tap);
-            RefreshModes();
-            Say(Strings.ModeLabel(mode));
+            RefreshControls();
+            Say(mode == ControlMode.Hand ? "Camera. Point your finger to move the basket." : "Touch. Tap or drag to move the basket.");
         }
 
-        void RefreshModes()
+        void RefreshControls()
         {
-            for (var i = 0; i < Modes.Length; i++)
+            for (var i = 0; i < Controls.Length; i++)
             {
-                var selected = Modes[i] == S.mode;
-                var card = _modeCards[i];
+                var selected = Controls[i].mode == S.control;
+                var card = _controlCards[i];
                 card.Bg(selected ? T.Primary : T.Surface);
                 foreach (var child in card.Children())
                 {
                     if (child is Label l) l.style.color = selected ? T.OnPrimary : T.OnSurface;
                     if (child is VectorView v) v.Redraw();
                 }
-                card.tooltip = Strings.ModeLabel(Modes[i]) + (selected ? ", selected" : "");
+                card.tooltip = Controls[i].label + (selected ? ", selected" : "");
             }
         }
 

@@ -77,16 +77,12 @@ namespace EggBasket.Main
     /// <summary>IMGUI status text: visible even when UI Toolkit draws nothing.</summary>
     public sealed class DiagOverlay : MonoBehaviour
     {
-        float _hideAt = -1;
         GUIStyle _style;
 
         void OnGUI()
         {
-            if (Boot.HomeShown && Boot.Errors.Count == 0)
-            {
-                if (_hideAt < 0) _hideAt = Time.unscaledTime + 15f;
-                if (Time.unscaledTime > _hideAt) return;
-            }
+            // Only when start-up got stuck: the home screen never appeared within a few seconds.
+            if (Boot.HomeShown || Time.realtimeSinceStartup < 4f) return;
             if (_style == null)
             {
                 _style = new GUIStyle(GUI.skin.label) { fontSize = Mathf.Max(18, Screen.height / 70), wordWrap = true };

@@ -15,7 +15,7 @@ namespace EggBasket.Main
         ScrollView _scroll;
         Label _voiceHeard;
 
-        public override bool WantsVoice => true;
+        public override bool WantsVoice => false;
 
         protected override void Build() => Rebuild();
 
@@ -49,23 +49,6 @@ namespace EggBasket.Main
             top.Add(done);
             _content.Add(top);
 
-            Section("Quick setups");
-            var presets = Ui.Box().Row();
-            presets.style.flexWrap = Wrap.Wrap;
-            foreach (var preset in Presets.All)
-            {
-                var pr = preset;
-                var b = Ui.Tap(() => { pr.Apply(S); Changed($"{pr.Label} setup on."); }, pr.Label);
-                b.Bg(T.Surface).Radius(16).Ink(T.Ink).Pad(12, 8).Column(Justify.Center, Align.FlexStart);
-                b.style.width = 220;
-                b.style.marginRight = 8;
-                b.style.marginBottom = 8;
-                b.Add(Ui.Text(pr.Label, 20, T.OnSurface, Ui.BodyBold, TextAnchor.MiddleLeft).NoPick());
-                b.Add(Ui.Text(pr.Description, 16, T.OnSurfaceVariant, Ui.Body, TextAnchor.MiddleLeft).NoPick());
-                presets.Add(b);
-            }
-            _content.Add(presets);
-
             Section("Child");
             var nameField = new TextField("Child's name (used in praise)") { value = S.childName, maxLength = 30 };
             nameField.Font(Ui.Body);
@@ -75,7 +58,7 @@ namespace EggBasket.Main
             _content.Add(nameField);
 
             Section("Control");
-            Choice("How the basket moves", S.control, new[] { (ControlMode.Hand, "Hand / finger"), (ControlMode.Touch, "Touch"), (ControlMode.Voice, "Voice") },
+            Choice("How the basket moves", S.control, new[] { (ControlMode.Hand, "Camera (finger / hand)"), (ControlMode.Touch, "Touch") },
                 v => S.control = v, "Touch always works as a backup.");
             Choice("Follow", S.trackPoint, new[] { (TrackPoint.Finger, "Index fingertip"), (TrackPoint.Palm, "Whole hand (palm)") },
                 v => S.trackPoint = v, "Palm is easier for children who can't point a finger.");
@@ -83,17 +66,8 @@ namespace EggBasket.Main
             Choice("Tremor smoothing", S.smoothing, new[] { (0, "Off"), (1, "Light"), (2, "Medium"), (3, "Strong") }, v => S.smoothing = v);
             var recal = Ui.BigButton("Set up my reach again", () => App.Show(new CalibrateScreen(thenPlay: false)), T.Accent, T.OnAccent, T.Ink, small: true);
             _content.Add(recal);
-            Toggle("Voice commands", S.voiceCommands, v => S.voiceCommands = v, "Say start, pause, help, repeat, left, middle, right, home.");
-            _voiceHeard = Ui.Text("", 16, T.OnSurfaceVariant, Ui.Mono, TextAnchor.MiddleLeft);
-            _content.Add(_voiceHeard);
 
             Section("Game");
-            Choice("Default game", S.mode, new[] { (GameMode.Calm, "Calm"), (GameMode.Classic, "Classic"), (GameMode.Guided, "Guided"), (GameMode.Colour, "Colour"), (GameMode.Counting, "Counting"), (GameMode.Free, "Free play") },
-                v => S.mode = v, "Calm: eggs wait for the basket. Classic: eggs keep falling.");
-            if (S.mode == GameMode.Colour)
-                Choice("Colour to catch", S.targetColor, new[] { (EggColor.Blue, "Blue (circle)"), (EggColor.Red, "Red (star)"), (EggColor.Yellow, "Yellow (triangle)"), (EggColor.Green, "Green (square)") }, v => S.targetColor = v);
-            if (S.mode == GameMode.Counting)
-                Choice("Eggs to count", S.countingGoal, new[] { (3, "3"), (5, "5"), (10, "10") }, v => S.countingGoal = v);
             Choice("Speed", S.speed, new[] { (Speed.Slow, "Slow"), (Speed.Medium, "Medium"), (Speed.Fast, "Fast") }, v => S.speed = v);
             Choice("Egg size", S.eggSize, new[] { (EggSize.Normal, "Normal"), (EggSize.Big, "Big"), (EggSize.Giant, "Giant") }, v => S.eggSize = v);
             Choice("Basket size", S.basketSize, new[] { (BasketSize.Normal, "Normal"), (BasketSize.Wide, "Wide"), (BasketSize.ExtraWide, "Extra wide") }, v => S.basketSize = v);
@@ -103,9 +77,9 @@ namespace EggBasket.Main
             Choice("Magnet helper", S.assist, new[] { (0, "Off"), (1, "Light"), (2, "Medium"), (3, "Strong") }, v => S.assist = v, "Eggs drift towards the basket when it's close.");
             Toggle("Show magnet button", S.magnetButton, v => S.magnetButton = v, "Lets the child switch the magnet on and off in the game.");
             Toggle("Adaptive difficulty", S.adaptiveDifficulty, v => S.adaptiveDifficulty = v, "Speeds up after catches, slows down after misses (not in calm).");
-            Toggle("Golden and spotty eggs", S.bonusEggs, v => S.bonusEggs = v, "Classic only. Spotty eggs say \"Let it fall\".");
+            Toggle("Golden and spotty eggs", S.bonusEggs, v => S.bonusEggs = v, "Golden eggs are worth 50. Spotty eggs say \"Dodge\".");
             Toggle("Score details (score, streak, best)", S.showScoreDetails, v => S.showScoreDetails = v, "Off: the child just sees how many eggs they caught.");
-            Toggle("Hearts (3 lives)", S.lives, v => S.lives = v, "Classic only. The round ends quietly with praise when hearts run out.");
+            Toggle("Hearts (3 lives)", S.lives, v => S.lives = v, "The round ends quietly with praise when hearts run out.");
 
             Section("Seeing");
             Choice("Theme", S.theme, new[] { (ThemeName.Storybook, "Storybook"), (ThemeName.HighContrast, "High contrast"), (ThemeName.Calm, "Soft"), (ThemeName.Dark, "Dark") }, v => S.theme = v);
@@ -135,7 +109,7 @@ namespace EggBasket.Main
             }
 
             Section("Privacy");
-            _content.Add(Ui.Text("The camera and microphone are only used on this device. Nothing is recorded or uploaded.", 16, T.OnSurfaceVariant, Ui.Body, TextAnchor.MiddleLeft));
+            _content.Add(Ui.Text("The camera is only used on this device. Nothing is recorded or uploaded.", 16, T.OnSurfaceVariant, Ui.Body, TextAnchor.MiddleLeft));
             _content.Gap(10);
         }
 

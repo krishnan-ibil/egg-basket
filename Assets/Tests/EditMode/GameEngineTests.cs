@@ -108,10 +108,10 @@ namespace EggBasket.Tests
         }
 
         [Test]
-        public void LivesAreOffByDefault()
+        public void ClassicHasThreeHeartsByDefault()
         {
             var p = GameEngine.ParamsFrom(S(s => s.mode = GameMode.Classic), 0.5f);
-            Assert.AreEqual(0, p.Lives);
+            Assert.AreEqual(3, p.Lives);
         }
 
         [Test]
