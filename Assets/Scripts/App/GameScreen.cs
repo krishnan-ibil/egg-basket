@@ -64,7 +64,11 @@ namespace EggBasket.Main
             _g = GameEngine.NewGame(_p);
             _filter = Tracking.MakeFilter(S.smoothing, S.trackPoint);
             _filterY = Tracking.MakeFilter(S.smoothing, S.trackPoint);
-            if (UsesHand) App.Hand.StartCamera();
+            if (UsesHand)
+            {
+                App.Hand.ResetHandLock(); // follow the first hand seen this game; ignore any other hand
+                App.Hand.StartCamera();
+            }
 
             Host.Add(new GradientView(T.SkyTop, T.SkyBottom).Fill());
             if (T.Scenery)
@@ -357,7 +361,9 @@ namespace EggBasket.Main
             if (_phase == Phase.Paused && _pause == PauseReason.HandLost)
             {
                 _cardTitle.text = "I can't see your hand";
-                _cardBody.text = "Come a little closer, or check the light.";
+                _cardBody.text = App.Hand.HandLocked
+                    ? "Show me the same hand again. Other hands are ignored."
+                    : "Come a little closer, or check the light.";
                 _cardButton.Hidden(true);
             }
             else

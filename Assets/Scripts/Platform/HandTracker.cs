@@ -52,6 +52,9 @@ namespace EggBasket.Platform
         public HandSide Side = HandSide.Either;
 
         readonly object _lock = new object();
+        readonly HandLock _handLock = new HandLock();
+        readonly System.Collections.Generic.List<HandCandidate> _candidates = new System.Collections.Generic.List<HandCandidate>();
+        readonly System.Collections.Generic.List<int> _candidateIndex = new System.Collections.Generic.List<int>();
         HandSample _latest;
         float _curledSince = -1;
         float _frameTime;
@@ -69,6 +72,17 @@ namespace EggBasket.Platform
         public HandSample Latest
         {
             get { lock (_lock) return _latest; }
+        }
+
+        /// <summary>Start a new game: the next hand seen becomes the player's hand; other hands are ignored after that.</summary>
+        public void ResetHandLock()
+        {
+            lock (_lock) _handLock.Reset();
+        }
+
+        public bool HandLocked
+        {
+            get { lock (_lock) return _handLock.Locked; }
         }
 
         public void StartCamera()
@@ -147,7 +161,7 @@ namespace EggBasket.Platform
                 var options = new HandLandmarkerOptions(
                     new BaseOptions(BaseOptions.Delegate.CPU, modelAssetBuffer: _model),
                     RunningMode.LIVE_STREAM,
-                    numHands: Side == HandSide.Either ? 1 : 2, // one hand is faster; two only to pick left/right
+                    numHands: 2, // see a second hand so we can ignore it (and keep following the player's hand)
                     minHandDetectionConfidence: 0.5f,
                     minHandPresenceConfidence: 0.5f,
                     minTrackingConfidence: 0.5f,
@@ -226,14 +240,30 @@ namespace EggBasket.Platform
             var hands = result.handLandmarks;
             if (hands != null && hands.Count > 0)
             {
-                var pick = -1;
+                // Candidates (only the chosen side, if grown-ups picked one), then keep following the locked hand.
+                _candidates.Clear();
+                _candidateIndex.Clear();
                 for (var i = 0; i < hands.Count; i++)
                 {
-                    if (Side == HandSide.Either) { pick = i; break; }
+                    var hl = hands[i].landmarks;
+                    if (hl == null || hl.Count < 21) continue;
                     var label = result.handedness != null && i < result.handedness.Count && result.handedness[i].categories.Count > 0
                         ? result.handedness[i].categories[0].categoryName : "";
-                    if ((Side == HandSide.Left && label == "Left") || (Side == HandSide.Right && label == "Right")) { pick = i; break; }
+                    if ((Side == HandSide.Left && label != "Left") || (Side == HandSide.Right && label != "Right")) continue;
+                    var dx = hl[9].x - hl[0].x;
+                    var dy = hl[9].y - hl[0].y;
+                    _candidates.Add(new HandCandidate
+                    {
+                        Label = label ?? "",
+                        X = (hl[0].x + hl[9].x) / 2f,
+                        Y = (hl[0].y + hl[9].y) / 2f,
+                        Size = Mathf.Sqrt(dx * dx + dy * dy),
+                    });
+                    _candidateIndex.Add(i);
                 }
+                int chosen;
+                lock (_lock) chosen = _handLock.Pick(_candidates, timestamp / 1000.0);
+                var pick = chosen >= 0 ? _candidateIndex[chosen] : -1;
                 if (pick >= 0)
                 {
                     var lm = hands[pick].landmarks;
