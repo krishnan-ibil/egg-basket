@@ -193,7 +193,7 @@ namespace EggBasket.Platform
                 if (d.isFrontFacing) { device = d.name; break; }
             if (device == null && WebCamTexture.devices.Length > 0) device = WebCamTexture.devices[0].name;
             if (device == null) { Fail("No camera found."); yield break; }
-            _cam = new WebCamTexture(device, 640, 480, 60); // 60 fps where the camera can (less wait per frame)
+            _cam = new WebCamTexture(device, 640, 480, 30);
             _cam.Play();
             var waited = 0f;
             while (_cam.width <= 16 && waited < 5f) { waited += Time.unscaledDeltaTime; yield return null; }
@@ -267,7 +267,10 @@ namespace EggBasket.Platform
                 var options = new HandLandmarkerOptions(
                     new BaseOptions(gpu ? BaseOptions.Delegate.GPU : BaseOptions.Delegate.CPU, modelAssetBuffer: _model),
                     RunningMode.LIVE_STREAM,
-                    numHands: 2, // see a second hand so we can ignore it (and keep following the player's hand)
+                    // One hand: MediaPipe then keeps tracking that hand frame to frame and only runs the (slow) palm search
+                    // when it is lost. With 2 it searches for a second palm on every frame, which made the basket lag.
+                    // Other hands are still refused by the hand lock.
+                    numHands: 1,
                     minHandDetectionConfidence: 0.5f,
                     minHandPresenceConfidence: 0.5f,
                     minTrackingConfidence: 0.5f,

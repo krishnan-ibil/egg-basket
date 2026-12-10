@@ -27,10 +27,10 @@ namespace EggBasket.Main
         float _startedAt;
         float _displayX = 0.5f, _displayY = -1;
         float _overrideUntil;
-        float? _dragX, _dragY;
-        float _handHeld = 0.5f, _handHeldY = 0.75f;
+        float? _dragX;
+        float _handHeld = 0.5f;
         float _lastSampleTime = -1;
-        OneEuro _filter, _filterY;
+        OneEuro _filter;
         double _baseCutoff;
         float _handSeenSince = -1, _handLostAt = -1;
         float _reachMin = 1, _reachMax = 0;
@@ -64,7 +64,6 @@ namespace EggBasket.Main
             _p = GameEngine.ParamsFrom(S, aspect);
             _g = GameEngine.NewGame(_p);
             _filter = Tracking.MakeFilter(S.smoothing, S.trackPoint);
-            _filterY = Tracking.MakeFilter(S.smoothing, S.trackPoint);
             _baseCutoff = _filter.MinCutoff;
             if (UsesHand)
             {
@@ -227,7 +226,7 @@ namespace EggBasket.Main
             }).Fill();
             _arena.Add(_guided);
 
-            // Touch: the basket goes where the finger is, left/right and up/down (it sits just above the finger).
+            // Touch: the basket follows the finger left and right (it stays on the grass).
             var zones = Ui.Box().Fill();
             zones.pickingMode = PickingMode.Position;
             zones.tooltip = "Drag to move the basket";
@@ -236,8 +235,6 @@ namespace EggBasket.Main
                 if (_arena.layout.width <= 0 || _arena.layout.height <= 0) return;
                 var local = _arena.WorldToLocal(world);
                 _dragX = Mathf.Clamp01(local.x / _arena.layout.width);
-                var (_, bh) = BasketSize();
-                _dragY = (local.y - bh * 0.85f + bh * 8f / 52f) / _arena.layout.height;
                 _overrideUntil = Time.unscaledTime + (UsesHand ? 2.5f : 1e9f);
                 if (_phase == Phase.Ready && !UsesHand) StartOrResume();
             }
@@ -417,11 +414,10 @@ namespace EggBasket.Main
         }
 
         // ================================================================== input
-        /// <summary>Keys/voice: move the basket to an x (0..1) without changing its height.</summary>
-        void MoveTo(float x, float? y = null)
+        /// <summary>Keys/voice: move the basket to an x (0..1).</summary>
+        void MoveTo(float x)
         {
             _dragX = Mathf.Clamp01(x);
-            _dragY = y ?? (_displayY < 0 ? (float?)null : _displayY);
             _overrideUntil = Time.unscaledTime + (UsesHand ? 2.5f : 1e9f);
             if (_phase == Phase.Ready && !UsesHand) StartOrResume();
         }
@@ -438,12 +434,6 @@ namespace EggBasket.Main
                 case KeyCode.RightArrow:
                 case KeyCode.D:
                     MoveTo(_displayX + LaneStep); break;
-                case KeyCode.UpArrow:
-                case KeyCode.W:
-                    MoveTo(_displayX, _displayY - 0.1f); break;
-                case KeyCode.DownArrow:
-                case KeyCode.S:
-                    MoveTo(_displayX, _displayY + 0.1f); break;
                 case KeyCode.Space:
                 case KeyCode.Return:
                     TogglePause(); break;
@@ -482,9 +472,6 @@ namespace EggBasket.Main
             var (_, bh) = BasketSize();
             return Mathf.Clamp((ah - bh - 6 + bh * 8f / 52f) / ah, 0.5f, 0.95f);
         }
-
-        /// <summary>Highest the basket can be raised (leaves room under the hens for the eggs to appear).</summary>
-        const float HighestRim = 0.3f;
 
         /// <summary>Basket rim height in pixels (for drawing eggs, popups and the guided ring).</summary>
         float RimY() => (_displayY < 0 ? LowestRim() : _displayY) * _arena.layout.height;
@@ -534,19 +521,15 @@ namespace EggBasket.Main
                 {
                     // Filter each camera sample once, stamped with its capture time (not the render frame).
                     _lastSampleTime = s.Time;
-                    _filter.MinCutoff = _filterY.MinCutoff = _baseCutoff * ramp;
+                    _filter.MinCutoff = _baseCutoff * ramp;
                     _filter.Filter(s.X, s.Time * 1000.0);
-                    _filterY.Filter(s.Y, s.Time * 1000.0);
                 }
                 // Every frame: lead the finger by how old the camera picture is (capture → now, plus one frame to the
                 // screen), using its measured speed. The basket sits where the finger is now and moves at 60 fps.
                 var ahead = Mathf.Min(0.15f, now - s.Time + 1f / 60f);
                 var px = Tracking.Predict((float)_filter.Value, (float)_filter.Velocity, ahead, 0.08f);
-                var py = Tracking.Predict((float)_filterY.Value, (float)_filterY.Velocity, ahead, 0.08f);
                 var dz = (S.trackPoint == TrackPoint.Finger ? 0.008f : 0.005f) / ramp;
                 _handHeld = Tracking.DeadZone(Tracking.MapToScreen(px, S.calMinX, S.calMaxX), _handHeld, dz);
-                // Height: finger high in the camera = basket high. The middle 60 % of the picture covers the full range.
-                _handHeldY = Tracking.DeadZone(Tracking.MapToScreen(py, 0.2f, 0.8f), _handHeldY, dz);
 
                 if (_phase == Phase.Ready && now - _handSeenSince > 0.9f) StartOrResume();
                 else if (_phase == Phase.Paused && _pause == PauseReason.HandLost && now - _handSeenSince > 0.6f) StartOrResume();
@@ -568,29 +551,19 @@ namespace EggBasket.Main
         void UpdateBasket(float dt)
         {
             var now = Time.unscaledTime;
-            if (now >= _overrideUntil) { _dragX = null; _dragY = null; }
+            if (now >= _overrideUntil) _dragX = null;
             var aw = _arena.layout.width;
             var ah = _arena.layout.height;
             if (aw <= 0 || ah <= 0) return;
-            var low = LowestRim();
-            if (_displayY < 0) _displayY = low;
+            // The basket only moves left and right; it rests on the grass.
+            _displayY = LowestRim();
 
-            float tx = _displayX, ty = _displayY;
-            if (_dragX.HasValue)
-            {
-                tx = _dragX.Value;
-                if (_dragY.HasValue) ty = _dragY.Value;
-            }
-            else if (UsesHand && App.Hand.Status == CameraStatus.On)
-            {
-                tx = _handHeld;
-                ty = Mathf.Lerp(HighestRim, low, _handHeldY);
-            }
-            ty = Mathf.Clamp(ty, HighestRim, low);
+            var tx = _displayX;
+            if (_dragX.HasValue) tx = _dragX.Value;
+            else if (UsesHand && App.Hand.Status == CameraStatus.On) tx = _handHeld;
             var follow = 40f * (_phase == Phase.Playing ? GameEngine.Ramp(_g, _p) : 1f);
             var k = Motion ? 1 - Mathf.Exp(-dt * follow) : 1;
             _displayX = Mathf.Lerp(_displayX, tx, k);
-            _displayY = Mathf.Lerp(_displayY, ty, k);
             _g.BasketX = _displayX;
             _g.BasketY = _displayY;
 
