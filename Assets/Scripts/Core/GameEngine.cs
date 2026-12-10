@@ -9,8 +9,10 @@ namespace EggBasket.Core
         public int Id;
         public float X;
         public float Y;
-        /// <summary>Lane 0..2, or -1 in free mode.</summary>
+        /// <summary>Lane 0..LaneCount-1, or -1 in free mode.</summary>
         public int Lane = -1;
+        /// <summary>Which of the three hens laid it (-1 when the hens don't walk).</summary>
+        public int Hen = -1;
         public EggColor Color;
         public EggKind Kind;
         public float Waited;
@@ -31,6 +33,11 @@ namespace EggBasket.Core
         public bool Calm;
         public GameMode Mode;
         public bool Lanes;
+        /// <summary>Number of lanes the eggs fall in (3, or 6 in classic where the three hens walk to them).</summary>
+        public int LaneCount = 3;
+        /// <summary>Hen walking speed along the rafter (play-area widths per second, before the ramp).</summary>
+        public float HenSpeed = 0.5f;
+        public bool HensWalk => LaneCount > 3;
         public float SpawnGap;
         public EggColor TargetColor;
         public int Assist;
@@ -67,6 +74,14 @@ namespace EggBasket.Core
     {
         public readonly List<Egg> Eggs = new List<Egg>();
         public float BasketX = 0.5f;
+        /// <summary>Height of the basket rim (0 top .. 1 bottom). The basket can move up; eggs are caught at its rim.</summary>
+        public float BasketY = 0.8f;
+        /// <summary>Where the three hens stand on the rafter (x, 0..1).</summary>
+        public readonly float[] HenX = { 1f / 6f, 0.5f, 5f / 6f };
+        /// <summary>Hen currently walking to the next egg's lane (-1 = none).</summary>
+        public int WalkingHen = -1;
+        /// <summary>Lane of the next egg, chosen early so its hen can walk there (-1 = not chosen yet).</summary>
+        public int NextLane = -1;
         public int Spawned;
         public int Caught;
         public int Missed;
@@ -103,10 +118,12 @@ namespace EggBasket.Core
 
         public static GameParams ParamsFrom(Settings s, float aspect)
         {
-            var lanes = s.lanes == LaneMode.Three || s.control == ControlMode.Voice;
+            var classic = s.mode == GameMode.Classic;
+            // Classic: eggs always fall in lanes (6 of them, the three hens walk between them).
+            var lanes = classic || s.lanes == LaneMode.Three || s.control == ControlMode.Voice;
             var sizeScale = aspect > 1 ? Math.Min(1f, 1.4f / aspect) : 1f;
             var basketW = BasketOf(s.basketSize) * sizeScale;
-            if (lanes) basketW = Math.Max(basketW, 0.24f);
+            if (lanes && !classic) basketW = Math.Max(basketW, 0.24f);
             // Classic with hearts has no egg limit: eggs keep coming (faster) until all hearts are gone.
             var endless = s.mode == GameMode.Free || (s.mode == GameMode.Classic && s.lives);
             return new GameParams
@@ -121,6 +138,7 @@ namespace EggBasket.Core
                 Calm = s.mode == GameMode.Calm || s.mode == GameMode.Guided,
                 Mode = s.mode,
                 Lanes = lanes,
+                LaneCount = lanes && classic ? 6 : 3,
                 SpawnGap = s.speed == Speed.Fast ? 0.9f : s.speed == Speed.Medium ? 1.3f : 1.8f,
                 TargetColor = s.targetColor,
                 Assist = s.assist,
@@ -145,6 +163,7 @@ namespace EggBasket.Core
                 SinceSpawn = p.Mode == GameMode.Guided ? 0 : 99,
                 RngState = seed,
                 LivesLeft = p.Lives,
+                BasketY = p.CatchY,
             };
         }
 
@@ -159,10 +178,17 @@ namespace EggBasket.Core
             return (float)(x / 4294967296.0);
         }
 
-        static int ChooseLane(GameState g)
+        /// <summary>Centre of a lane (0..1) when there are <paramref name="count"/> lanes.</summary>
+        public static float LaneCenter(int lane, int count) => (lane + 0.5f) / count;
+
+        /// <summary>The hen that looks after a lane: each of the three hens has its own few lanes.</summary>
+        public static int HenOf(int lane, int count) => Math.Max(0, Math.Min(2, lane * 3 / Math.Max(1, count)));
+
+        static int ChooseLane(GameState g, GameParams p)
         {
-            var lane = (int)(Random01(g) * 3) % 3;
-            if (lane == g.LastLane && g.StreakLane >= 2) lane = (lane + 1 + (int)(Random01(g) * 2)) % 3;
+            var n = p.LaneCount;
+            var lane = (int)(Random01(g) * n) % n;
+            if (lane == g.LastLane && g.StreakLane >= 2) lane = (lane + 1 + (int)(Random01(g) * (n - 1))) % n;
             g.StreakLane = lane == g.LastLane ? g.StreakLane + 1 : 1;
             g.LastLane = lane;
             return lane;
@@ -172,8 +198,8 @@ namespace EggBasket.Core
         {
             if (p.Lanes)
             {
-                var lane = ChooseLane(g);
-                return (lane, Tracking.Lanes[lane]);
+                var lane = p.HensWalk && g.NextLane >= 0 ? g.NextLane : ChooseLane(g, p);
+                return (lane, LaneCenter(lane, p.LaneCount));
             }
             var margin = p.EggW / 2 + 0.02f;
             float x;
@@ -196,7 +222,7 @@ namespace EggBasket.Core
             if (g.GuidedTargetX.HasValue)
             {
                 var gx = g.GuidedTargetX.Value;
-                pos = (p.Lanes ? NearestLane(gx) : -1, gx);
+                pos = (p.Lanes ? NearestLane(gx, p.LaneCount) : -1, gx);
             }
             else pos = LaneX(g, p);
             g.GuidedTargetX = null;
@@ -208,18 +234,40 @@ namespace EggBasket.Core
                 kind = roll < 0.12f ? EggKind.Golden : roll < 0.24f ? EggKind.Rotten : EggKind.Normal;
             }
             var egg = new Egg { Id = g.NextId++, X = pos.x, Y = -0.05f, Lane = pos.lane, Color = color, Kind = kind };
+            if (p.HensWalk && pos.lane >= 0)
+            {
+                egg.Hen = HenOf(pos.lane, p.LaneCount);
+                g.NextLane = -1;
+            }
             g.Eggs.Add(egg);
             g.Spawned++;
             g.SinceSpawn = 0;
             return egg;
         }
 
-        public static int NearestLane(float x)
+        public static int NearestLane(float x, int count = 3)
         {
-            var best = 0;
-            for (var i = 1; i < 3; i++)
-                if (Math.Abs(Tracking.Lanes[i] - x) < Math.Abs(Tracking.Lanes[best] - x)) best = i;
-            return best;
+            return Math.Max(0, Math.Min(count - 1, (int)(x * count)));
+        }
+
+        /// <summary>Walk the hen for the next egg towards its lane. True once she is standing over it.</summary>
+        static bool WalkHen(GameState g, GameParams p, float dt, float ramp)
+        {
+            g.WalkingHen = -1;
+            if (!p.HensWalk) return true;
+            if (g.NextLane < 0)
+            {
+                if (g.Spawned >= p.SpawnLimit) return false;
+                g.NextLane = ChooseLane(g, p);
+            }
+            var h = HenOf(g.NextLane, p.LaneCount);
+            var target = LaneCenter(g.NextLane, p.LaneCount);
+            var d = target - g.HenX[h];
+            var stepLen = p.HenSpeed * g.SpeedFactor * ramp * dt;
+            if (Math.Abs(d) <= stepLen) { g.HenX[h] = target; return true; }
+            g.HenX[h] += Math.Sign(d) * stepLen;
+            g.WalkingHen = h;
+            return false;
         }
 
         public static bool IsUnderBasket(Egg egg, GameState g, GameParams p)
@@ -265,16 +313,18 @@ namespace EggBasket.Core
                 events.Add(new GameEvent(GameEventType.Target, value: g.GuidedTargetX.Value));
             }
 
-            if (allowSpawn && g.Spawned < p.SpawnLimit && g.Eggs.Count < p.EggsAtOnce && g.SinceSpawn >= spawnGap)
+            var henReady = WalkHen(g, p, dt, ramp);
+            if (allowSpawn && henReady && g.Spawned < p.SpawnLimit && g.Eggs.Count < p.EggsAtOnce && g.SinceSpawn >= spawnGap)
                 events.Add(new GameEvent(GameEventType.Spawn, Spawn(g, p)));
 
             var remaining = new List<Egg>();
             foreach (var egg in g.Eggs)
             {
                 var prevY = egg.Y;
+                var rim = p.Calm ? p.CatchY : g.BasketY;
                 var assistRange = 0.25f * p.Assist / 3f;
                 var edgeDistance = Math.Max(0, Math.Abs(egg.X - g.BasketX) - p.BasketW / 2);
-                if (p.Assist > 0 && egg.Y > p.CatchY * 0.7f && egg.Y < p.CatchY && edgeDistance <= assistRange)
+                if (p.Assist > 0 && egg.Y > rim - 0.25f && egg.Y < rim && edgeDistance <= assistRange)
                 {
                     if (!egg.Assisted)
                     {
@@ -294,7 +344,10 @@ namespace EggBasket.Core
                     egg.Y = Math.Min(p.Calm ? p.CatchY : 1.2f, egg.Y + p.Speed * g.SpeedFactor * ramp * dt);
                 }
 
-                var atRim = prevY < p.CatchY ? egg.Y >= p.CatchY : egg.Y >= p.CatchY && egg.Y < p.CatchY + 0.06f;
+                // Caught when the egg reaches the rim, wherever the basket is (it can be raised). An egg already well
+                // below the rim isn't scooped up by lifting the basket past it.
+                var window = Math.Max(0.06f, egg.Y - prevY + 0.001f);
+                var atRim = egg.Y >= rim && egg.Y < rim + window;
                 if (atRim && IsUnderBasket(egg, g, p))
                 {
                     if (p.BonusEggs && p.Mode == GameMode.Classic && egg.Kind == EggKind.Rotten)

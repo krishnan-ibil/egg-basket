@@ -26,7 +26,8 @@ namespace EggBasket.Tests
         {
             var p = GameEngine.ParamsFrom(S(), 0.5f);
             var g = GameEngine.NewGame(p, 1);
-            var ev = GameEngine.Step(g, p, 0.016f);
+            // The hen first walks to the lane (well under a second), then lays.
+            var ev = Run(g, p, 0.5f);
             Assert.That(ev.Any(e => e.Type == GameEventType.Spawn));
             Assert.AreEqual(1, g.Eggs.Count);
         }
@@ -34,11 +35,76 @@ namespace EggBasket.Tests
         [Test]
         public void LaneModeSpawnsOnLaneCentres()
         {
-            var p = GameEngine.ParamsFrom(S(s => s.lanes = LaneMode.Three), 0.5f);
+            var p = GameEngine.ParamsFrom(S(s => { s.mode = GameMode.Counting; s.lanes = LaneMode.Three; }), 0.5f);
             var g = GameEngine.NewGame(p, 7);
             GameEngine.Step(g, p, 0.016f);
             Assert.That(Tracking.Lanes, Does.Contain(g.Eggs[0].X));
             Assert.That(g.Eggs[0].Lane, Is.InRange(0, 2));
+        }
+
+        [Test]
+        public void ClassicHasSixLanesAndThreeWalkingHens()
+        {
+            var p = GameEngine.ParamsFrom(S(s => s.mode = GameMode.Classic), 0.5f);
+            Assert.AreEqual(6, p.LaneCount);
+            Assert.That(p.HensWalk);
+            var g = GameEngine.NewGame(p, 21);
+            var lanes = new HashSet<int>();
+            var walked = false;
+            for (var i = 0; i < 60 * 120 && !g.Finished; i++)
+            {
+                if (g.Eggs.Count > 0) g.BasketX = g.Eggs[0].X; // perfect player, so the game keeps going
+                foreach (var ev in GameEngine.Step(g, p, 1f / 60f))
+                {
+                    if (ev.Type != GameEventType.Spawn) continue;
+                    var egg = ev.Egg;
+                    lanes.Add(egg.Lane);
+                    Assert.AreEqual(GameEngine.LaneCenter(egg.Lane, 6), egg.X, 1e-5);
+                    // Each hen has her own two lanes, and she is standing over the egg when she lays it.
+                    Assert.AreEqual(egg.Lane / 2, egg.Hen);
+                    Assert.AreEqual(egg.X, g.HenX[egg.Hen], 1e-5);
+                }
+                if (g.WalkingHen >= 0) walked = true;
+                for (var h = 0; h < 3; h++)
+                    Assert.That(g.HenX[h], Is.InRange(h / 3f, (h + 1) / 3f), "hens stay over their own lanes");
+            }
+            Assert.That(lanes.Count, Is.GreaterThan(3), "eggs fall in more than three lanes");
+            Assert.That(walked, "hens walk between lanes");
+        }
+
+        [Test]
+        public void RaisedBasketCatchesHigherUp()
+        {
+            var p = GameEngine.ParamsFrom(S(s => s.mode = GameMode.Classic), 0.5f);
+            var g = GameEngine.NewGame(p, 3);
+            for (var i = 0; i < 120 && g.Eggs.Count == 0; i++) GameEngine.Step(g, p, 1f / 60f);
+            var egg = g.Eggs[0];
+            g.BasketX = egg.X;
+            g.BasketY = 0.4f;
+            float caughtAt = -1;
+            for (var i = 0; i < 600 && caughtAt < 0; i++)
+                foreach (var ev in GameEngine.Step(g, p, 1f / 60f))
+                    if (ev.Type == GameEventType.Catch) caughtAt = ev.Egg.Y;
+            Assert.That(caughtAt, Is.InRange(0.4f, 0.47f));
+            Assert.AreEqual(1, g.Caught);
+        }
+
+        [Test]
+        public void LiftingTheBasketPastAnEggDoesNotScoopIt()
+        {
+            var p = GameEngine.ParamsFrom(S(s => s.mode = GameMode.Classic), 0.5f);
+            var g = GameEngine.NewGame(p, 3);
+            for (var i = 0; i < 120 && g.Eggs.Count == 0; i++) GameEngine.Step(g, p, 1f / 60f);
+            var egg = g.Eggs[0];
+            g.BasketX = egg.X > 0.5f ? 0.05f : 0.95f;
+            while (egg.Y < 0.7f) GameEngine.Step(g, p, 1f / 60f);
+            // The egg is low now; the basket comes over to it but is held high above it.
+            g.BasketX = egg.X;
+            g.BasketY = 0.35f;
+            var ev = new List<GameEvent>();
+            for (var i = 0; i < 300; i++) ev.AddRange(GameEngine.Step(g, p, 1f / 60f));
+            Assert.That(ev.Any(e => e.Type == GameEventType.Catch && e.Egg.Id == egg.Id), Is.False);
+            Assert.That(ev.Any(e => e.Type == GameEventType.Miss && e.Egg.Id == egg.Id));
         }
 
         [Test]

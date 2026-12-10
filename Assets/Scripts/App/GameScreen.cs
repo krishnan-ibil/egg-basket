@@ -25,14 +25,12 @@ namespace EggBasket.Main
         PauseReason _pause = PauseReason.None;
         float _time;            // animation clock (runs while the screen is open)
         float _startedAt;
-        int _lane = 1;
-        float _displayX = 0.5f, _snapFrom = 0.5f, _snapTo = 0.5f, _snapT = 1;
-        int? _overrideLane;
+        float _displayX = 0.5f, _displayY = -1;
         float _overrideUntil;
-        float? _dragX;
-        float _handHeld = 0.5f;
+        float? _dragX, _dragY;
+        float _handHeld = 0.5f, _handHeldY = 0.75f;
         float _lastSampleTime = -1;
-        OneEuro _filter;
+        OneEuro _filter, _filterY;
         float _handSeenSince = -1, _handLostAt = -1;
         float _reachMin = 1, _reachMax = 0;
         float _lastDarkWarning = -99;
@@ -40,25 +38,20 @@ namespace EggBasket.Main
         bool _magnetOn;
 
         // ------------------------------------------------------------------ UI
-        VisualElement _arena, _eggLayer, _overlay, _sheet, _card, _fx;
+        VisualElement _arena, _eggLayer, _overlay, _sheet, _card;
         Label _scoreTitle, _scoreValue, _scoreSub, _streak, _cardTitle, _cardBody, _magnetLabel;
         Button _cardButton, _pauseBtn;
         VectorView _pauseIcon, _basket, _guided, _lanes;
         VisualElement _hearts, _magnet;
         readonly VectorView[] _heartViews = new VectorView[3];
         readonly HenActor[] _hens = new HenActor[3];
-        readonly Button[] _pills = new Button[3];
         readonly Dictionary<int, VisualElement> _eggViews = new Dictionary<int, VisualElement>();
         readonly List<Popup> _popups = new List<Popup>();
         CameraPreview _preview;
-        Label _bubble;
-        readonly List<Feather> _feathers = new List<Feather>();
-        float _bubbleUntil;
-        int _bubbleHen = -1;
+        VisualElement _henRow;
         float? _guidedX;
 
         sealed class Popup { public Label Label; public float X, Y, Age; }
-        sealed class Feather { public VectorView View; public Vector2 Origin; public float Dir, Up, Spin, Age; }
 
         bool Motion => !S.reducedMotion;
         bool UsesHand => S.control == ControlMode.Hand;
@@ -70,6 +63,7 @@ namespace EggBasket.Main
             _p = GameEngine.ParamsFrom(S, aspect);
             _g = GameEngine.NewGame(_p);
             _filter = Tracking.MakeFilter(S.smoothing, S.trackPoint);
+            _filterY = Tracking.MakeFilter(S.smoothing, S.trackPoint);
             if (UsesHand) App.Hand.StartCamera();
 
             Host.Add(new GradientView(T.SkyTop, T.SkyBottom).Fill());
@@ -88,15 +82,6 @@ namespace EggBasket.Main
             page.Add(BuildHud());
             page.Add(BuildPerch());
             page.Add(BuildArena());
-
-            // Overlay for the hen's speech bubble + feathers (drawn above everything, never catches taps).
-            _fx = Ui.Box().Fill().NoPick();
-            Host.Add(_fx);
-            _bubble = Ui.Text("", 22, T.OnSurface, Ui.Display).NoPick();
-            _bubble.Bg(T.Surface).Radius(18).Ink(T.Ink, 3, false).Pad(12, 6);
-            _bubble.style.position = Position.Absolute;
-            _bubble.Hidden(true);
-            _fx.Add(_bubble);
 
             BuildPauseSheet();
             UpdateHud();
@@ -184,17 +169,18 @@ namespace EggBasket.Main
         VisualElement BuildPerch()
         {
             var perch = Ui.Box("perch").Column().NoPick();
-            var row = Ui.Box().Row(Justify.SpaceAround, Align.FlexEnd).Pad(16, 0).NoPick();
+            // The three hens walk along the rafter to the lane of the next egg (positions come from the engine).
+            _henRow = Ui.Box().NoPick();
+            _henRow.style.height = 50;
             for (var i = 0; i < 3; i++)
             {
                 var hen = new HenActor(T, T.Hens[i], i);
-                hen.View.Size(56, 50);
-                var col = Ui.Box().Grow().Row(Justify.Center, Align.FlexEnd).NoPick();
-                col.Add(hen.View);
-                row.Add(col);
+                hen.View.Absolute(0, null).Size(56, 50);
+                hen.View.style.bottom = 0;
+                _henRow.Add(hen.View);
                 _hens[i] = hen;
             }
-            perch.Add(row);
+            perch.Add(_henRow);
             var beam = Ui.Box().Size(null, 14).Bg(T.Wood).NoPick();
             beam.style.borderTopWidth = beam.style.borderBottomWidth = 2;
             beam.style.borderTopColor = beam.style.borderBottomColor = T.Ink;
@@ -211,10 +197,11 @@ namespace EggBasket.Main
 
             _lanes = new VectorView((p, r) =>
             {
-                if (!_p.Lanes && S.lanes == LaneMode.Free) return;
-                for (var i = 1; i < 3; i++)
+                if (!_p.Lanes) return;
+                var n = _p.LaneCount;
+                for (var i = 1; i < n; i++)
                 {
-                    var x = r.x + r.width * i / 3f;
+                    var x = r.x + r.width * i / n;
                     Art.DashedLine(p, new Vector2(x, r.y), new Vector2(x, r.yMax), T.LaneLine, 2, 8, 6);
                 }
             }).Fill();
@@ -234,27 +221,17 @@ namespace EggBasket.Main
             }).Fill();
             _arena.Add(_guided);
 
-            // Lane tap zones: tapping a lane snaps the basket there. Dragging (free mode) moves it directly.
-            var zones = Ui.Box().Fill().Row();
-            for (var i = 0; i < 3; i++)
-            {
-                var lane = i;
-                var z = Ui.Tap(() => { if (_p.Lanes) SetLane(lane, true); }, "Move basket " + GameEngine.LaneName(lane)).Grow();
-                z.style.height = Length.Percent(100);
-                zones.Add(z);
-            }
+            // Touch: the basket goes where the finger is, left/right and up/down (it sits just above the finger).
+            var zones = Ui.Box().Fill();
+            zones.pickingMode = PickingMode.Position;
+            zones.tooltip = "Drag to move the basket";
             void Drag(Vector2 world)
             {
-                if (_arena.layout.width <= 0) return;
-                var x = Mathf.Clamp01(_arena.WorldToLocal(world).x / _arena.layout.width);
-                if (_p.Lanes)
-                {
-                    // Lanes: move the moment the finger touches (a button click only fires on release).
-                    SetLane(x < 1f / 3f ? 0 : x > 2f / 3f ? 2 : 1, true);
-                    return;
-                }
-                _dragX = x;
-                _overrideLane = null;
+                if (_arena.layout.width <= 0 || _arena.layout.height <= 0) return;
+                var local = _arena.WorldToLocal(world);
+                _dragX = Mathf.Clamp01(local.x / _arena.layout.width);
+                var (_, bh) = BasketSize();
+                _dragY = (local.y - bh * 0.85f + bh * 8f / 52f) / _arena.layout.height;
                 _overrideUntil = Time.unscaledTime + (UsesHand ? 2.5f : 1e9f);
                 if (_phase == Phase.Ready && !UsesHand) StartOrResume();
             }
@@ -280,34 +257,6 @@ namespace EggBasket.Main
             _card.Add(_cardButton);
             _arena.Add(_card);
             return _arena;
-        }
-
-        VisualElement BuildDock()
-        {
-            var dock = Ui.Box("dock").Bg(T.MeadowDark).Column().Pad(16, 0);
-            dock.style.paddingTop = 8;
-            dock.style.paddingBottom = 14;
-            dock.style.borderTopWidth = 2;
-            dock.style.borderTopColor = T.Ink;
-            var row = Ui.Box().Row();
-            string[] names = { "Left", "Center", "Right" };
-            for (var i = 0; i < 3; i++)
-            {
-                var lane = i;
-                var pill = Ui.Tap(() => SetLane(lane, true), names[i] + " lane");
-                pill.Grow().Radius(12).Ink(T.Ink).Column(Justify.Center, Align.Center);
-                pill.style.height = 56;
-                pill.style.marginLeft = pill.style.marginRight = 4;
-                pill.Add(Ui.Text(names[i], 20, T.OnSurface, Ui.BodyBold).NoPick());
-                _pills[i] = pill;
-                row.Add(pill);
-            }
-            dock.Add(row);
-            var hint = Ui.Text(Strings.TapLane, 16, T.OnMeadow, Ui.BodyBold);
-            hint.style.marginTop = 8;
-            dock.Add(hint);
-            RefreshPills();
-            return dock;
         }
 
         void BuildPauseSheet()
@@ -454,39 +403,16 @@ namespace EggBasket.Main
         }
 
         // ================================================================== input
-        void SetLane(int lane, bool fromChild)
+        /// <summary>Keys/voice: move the basket to an x (0..1) without changing its height.</summary>
+        void MoveTo(float x, float? y = null)
         {
-            lane = Mathf.Clamp(lane, 0, 2);
-            _overrideLane = lane;
-            _dragX = null;
+            _dragX = Mathf.Clamp01(x);
+            _dragY = y ?? (_displayY < 0 ? (float?)null : _displayY);
             _overrideUntil = Time.unscaledTime + (UsesHand ? 2.5f : 1e9f);
-            if (lane != _lane) App.Audio.Play(Sfx.Lane, Tracking.Lanes[lane] * 2 - 1);
-            SnapTo(lane);
-            if (fromChild && _phase == Phase.Ready && !UsesHand) StartOrResume();
+            if (_phase == Phase.Ready && !UsesHand) StartOrResume();
         }
 
-        void SnapTo(int lane)
-        {
-            if (lane == _lane && _snapT >= 1 && Mathf.Abs(_displayX - Tracking.Lanes[lane]) < 0.001f) return;
-            _lane = lane;
-            _snapFrom = _displayX;
-            _snapTo = Tracking.Lanes[lane];
-            _snapT = Motion ? 0 : 1;
-            RefreshPills();
-        }
-
-        void RefreshPills()
-        {
-            for (var i = 0; i < 3; i++)
-            {
-                if (_pills[i] == null) continue;
-                var on = i == _lane;
-                _pills[i].Bg(on ? T.Primary : T.Surface);
-                var l = _pills[i].Q<Label>();
-                if (l != null) l.style.color = on ? T.OnPrimary : T.OnSurface;
-                _pills[i].tooltip = $"{GameEngine.LaneName(i)} lane{(on ? ", basket here" : "")}";
-            }
-        }
+        float LaneStep => 1f / Mathf.Max(3, _p.LaneCount);
 
         public override void OnKey(KeyCode key)
         {
@@ -494,10 +420,16 @@ namespace EggBasket.Main
             {
                 case KeyCode.LeftArrow:
                 case KeyCode.A:
-                    SetLane(_lane - 1, true); break;
+                    MoveTo(_displayX - LaneStep); break;
                 case KeyCode.RightArrow:
                 case KeyCode.D:
-                    SetLane(_lane + 1, true); break;
+                    MoveTo(_displayX + LaneStep); break;
+                case KeyCode.UpArrow:
+                case KeyCode.W:
+                    MoveTo(_displayX, _displayY - 0.1f); break;
+                case KeyCode.DownArrow:
+                case KeyCode.S:
+                    MoveTo(_displayX, _displayY + 0.1f); break;
                 case KeyCode.Space:
                 case KeyCode.Return:
                     TogglePause(); break;
@@ -511,9 +443,9 @@ namespace EggBasket.Main
         {
             switch (c)
             {
-                case VoiceCommand.Left: SetLane(0, true); break;
-                case VoiceCommand.Middle: SetLane(1, true); break;
-                case VoiceCommand.Right: SetLane(2, true); break;
+                case VoiceCommand.Left: MoveTo(1f / 6f); break;
+                case VoiceCommand.Middle: MoveTo(0.5f); break;
+                case VoiceCommand.Right: MoveTo(5f / 6f); break;
                 case VoiceCommand.Start: StartOrResume(); break;
                 case VoiceCommand.Pause: Pause(PauseReason.User); break;
                 case VoiceCommand.Home: App.Show(new HomeScreen()); break;
@@ -523,14 +455,25 @@ namespace EggBasket.Main
             }
         }
 
-        float RimY()
+        (float w, float h) BasketSize()
         {
-            var aw = _arena.layout.width;
-            var ah = _arena.layout.height;
-            var bw = Mathf.Min(_p.BasketW * aw, 120);
-            var bh = bw * 52f / 96f;
-            return ah - bh - 6 + bh * 8f / 52f;
+            var bw = Mathf.Min(_p.BasketW * _arena.layout.width, 120);
+            return (bw, bw * 52f / 96f);
         }
+
+        /// <summary>Lowest the basket rim can go (basket resting on the grass), as 0..1 of the play area.</summary>
+        float LowestRim()
+        {
+            var ah = Mathf.Max(1, _arena.layout.height);
+            var (_, bh) = BasketSize();
+            return Mathf.Clamp((ah - bh - 6 + bh * 8f / 52f) / ah, 0.5f, 0.95f);
+        }
+
+        /// <summary>Highest the basket can be raised (leaves room under the hens for the eggs to appear).</summary>
+        const float HighestRim = 0.3f;
+
+        /// <summary>Basket rim height in pixels (for drawing eggs, popups and the guided ring).</summary>
+        float RimY() => (_displayY < 0 ? LowestRim() : _displayY) * _arena.layout.height;
 
         // ================================================================== frame
         public override void Tick(float dt)
@@ -551,7 +494,6 @@ namespace EggBasket.Main
             UpdateHens(dt);
             UpdateEggs();
             UpdatePopups(dt);
-            UpdateBubble(dt);
             UpdateHud();
             _guided.Redraw();
         }
@@ -578,7 +520,11 @@ namespace EggBasket.Main
                     _lastSampleTime = s.Time;
                     var filtered = (float)_filter.Filter(s.X, s.Time * 1000.0);
                     var mapped = Tracking.MapToScreen(filtered, S.calMinX, S.calMaxX);
-                    _handHeld = Tracking.DeadZone(mapped, _handHeld, S.trackPoint == TrackPoint.Finger ? 0.008f : 0.005f);
+                    var dz = S.trackPoint == TrackPoint.Finger ? 0.008f : 0.005f;
+                    _handHeld = Tracking.DeadZone(mapped, _handHeld, dz);
+                    // Height: finger high in the camera = basket high. The middle 60 % of the picture covers the full range.
+                    var fy = (float)_filterY.Filter(s.Y, s.Time * 1000.0);
+                    _handHeldY = Tracking.DeadZone(Tracking.MapToScreen(fy, 0.2f, 0.8f), _handHeldY, dz);
                 }
 
                 if (_phase == Phase.Ready && now - _handSeenSince > 0.9f) StartOrResume();
@@ -601,46 +547,36 @@ namespace EggBasket.Main
         void UpdateBasket(float dt)
         {
             var now = Time.unscaledTime;
-            var overriding = now < _overrideUntil;
-            if (!overriding) { _overrideLane = null; _dragX = null; }
-
-            if (_p.Lanes)
-            {
-                int lane;
-                if (_overrideLane.HasValue) lane = _overrideLane.Value;
-                else if (UsesHand && App.Hand.Status == CameraStatus.On) lane = Tracking.ToLane(_handHeld, _lane);
-                else lane = _lane;
-                SnapTo(lane);
-                if (_snapT < 1)
-                {
-                    _snapT = Mathf.Min(1, _snapT + dt / 0.08f);
-                    var e = 1 - Mathf.Pow(1 - _snapT, 3); // ≈ cubic-bezier(0.2, 0.8, 0.2, 1)
-                    _displayX = Mathf.Lerp(_snapFrom, _snapTo, e);
-                }
-                else _displayX = _snapTo;
-            }
-            else
-            {
-                float target;
-                if (_dragX.HasValue) target = _dragX.Value;
-                else if (_overrideLane.HasValue) target = Tracking.Lanes[_overrideLane.Value];
-                else if (UsesHand && App.Hand.Status == CameraStatus.On) target = _handHeld;
-                else target = _displayX;
-                _displayX = Motion ? Mathf.Lerp(_displayX, target, 1 - Mathf.Exp(-dt * 40)) : target;
-                var nearest = Tracking.ToLane(_displayX, _lane);
-                if (nearest != _lane) { _lane = nearest; RefreshPills(); }
-            }
-            _g.BasketX = _displayX;
-
+            if (now >= _overrideUntil) { _dragX = null; _dragY = null; }
             var aw = _arena.layout.width;
             var ah = _arena.layout.height;
-            if (aw <= 0) return;
-            var bw = Mathf.Min(_p.BasketW * aw, 120);
-            var bh = bw * 52f / 96f;
+            if (aw <= 0 || ah <= 0) return;
+            var low = LowestRim();
+            if (_displayY < 0) _displayY = low;
+
+            float tx = _displayX, ty = _displayY;
+            if (_dragX.HasValue)
+            {
+                tx = _dragX.Value;
+                if (_dragY.HasValue) ty = _dragY.Value;
+            }
+            else if (UsesHand && App.Hand.Status == CameraStatus.On)
+            {
+                tx = _handHeld;
+                ty = Mathf.Lerp(HighestRim, low, _handHeldY);
+            }
+            ty = Mathf.Clamp(ty, HighestRim, low);
+            var k = Motion ? 1 - Mathf.Exp(-dt * 40) : 1;
+            _displayX = Mathf.Lerp(_displayX, tx, k);
+            _displayY = Mathf.Lerp(_displayY, ty, k);
+            _g.BasketX = _displayX;
+            _g.BasketY = _displayY;
+
+            var (bw, bh) = BasketSize();
             _basket.style.width = bw;
             _basket.style.height = bh;
             _basket.style.left = _displayX * aw - bw / 2;
-            _basket.style.top = ah - bh - 6;
+            _basket.style.top = _displayY * ah - bh * 8f / 52f;
         }
 
         void UpdateGuide()
@@ -656,7 +592,7 @@ namespace EggBasket.Main
             if (!S.audioGuide || egg == null) { App.Audio.SetGuide(false); return; }
             var dx = Mathf.Abs(egg.X - _g.BasketX);
             var align = GameEngine.IsUnderBasket(egg, _g, _p) ? 1 : Mathf.Max(0, 1 - dx / 0.7f) * 0.95f;
-            App.Audio.SetGuide(true, egg.X * 2 - 1, Mathf.Clamp01(egg.Y / _p.CatchY), align);
+            App.Audio.SetGuide(true, egg.X * 2 - 1, Mathf.Clamp01(egg.Y / Mathf.Max(0.1f, _g.BasketY)), align);
         }
 
         // ================================================================== events
@@ -668,8 +604,7 @@ namespace EggBasket.Main
             {
                 case GameEventType.Spawn:
                 {
-                    var hen = egg.Lane >= 0 ? egg.Lane : GameEngine.NearestLane(egg.X);
-                    LayEgg(hen);
+                    LayEgg(egg.Hen >= 0 ? egg.Hen : GameEngine.NearestLane(egg.X));
                     if (S.henVoice == HenVoice.Off) App.Audio.Play(Sfx.Spawn, pan);
                     else App.Audio.PlayHen(S.henVoice, pan);
                     _guidedX = null;
@@ -722,7 +657,7 @@ namespace EggBasket.Main
             }
         }
 
-        string Where(Egg e) => e.Lane >= 0 ? GameEngine.LaneName(e.Lane) : GameEngine.SideName(e.X);
+        string Where(Egg e) => GameEngine.SideName(e.X);
 
         void LayEgg(int henIndex)
         {
@@ -730,59 +665,19 @@ namespace EggBasket.Main
             _hens[Mathf.Clamp(henIndex, 0, 2)].Lay(_time);
         }
 
-        void SpawnFeathers(HenActor hen)
-        {
-            var c = _fx.WorldToLocal(hen.View.worldBound.center);
-            float[][] specs = { new[] { -1f, 1.1f, -260f }, new[] { 0.25f, 1.4f, 200f }, new[] { 1f, 0.9f, 320f } };
-            foreach (var sp in specs)
-            {
-                var v = new VectorView((p, r) => Art.Feather(p, r, T.Hens[hen.Index], T.Ink)).Absolute(0, 0).Size(14, 28);
-                _fx.Add(v);
-                _feathers.Add(new Feather { View = v, Origin = c, Dir = sp[0], Up = sp[1], Spin = sp[2] });
-            }
-        }
-
-        void UpdateBubble(float dt)
-        {
-            for (var i = _feathers.Count - 1; i >= 0; i--)
-            {
-                var f = _feathers[i];
-                f.Age += dt;
-                if (f.Age > 0.9f) { f.View.RemoveFromHierarchy(); _feathers.RemoveAt(i); continue; }
-                var a = f.Age;
-                f.View.style.left = f.Origin.x + f.Dir * a * 80 - 7;
-                f.View.style.top = f.Origin.y - f.Up * a * 70 + a * a * 90 - 14;
-                f.View.style.opacity = 1 - a / 0.9f;
-                f.View.style.rotate = new Rotate(Angle.Degrees(f.Spin * a));
-            }
-
-            if (_bubbleHen < 0) return;
-            if (_time > _bubbleUntil || _phase == Phase.Paused) { _bubble.Hidden(true); _bubbleHen = -1; return; }
-            var hen = _hens[_bubbleHen].View;
-            var hb = hen.worldBound;
-            var fx = _fx.worldBound;
-            var bw = _bubble.layout.width > 0 ? _bubble.layout.width : 120;
-            var onLeft = _bubbleHen == 2 || (_bubbleHen == 1 && hb.center.x > fx.center.x);
-            var left = onLeft ? hb.xMin - fx.xMin - bw - 4 : hb.xMax - fx.xMin + 4;
-            left = Mathf.Clamp(left, 8, Mathf.Max(8, fx.width - bw - 8));
-            _bubble.style.left = left;
-            _bubble.style.top = hb.yMin - fx.yMin + 4;
-            var age = _time - (_bubbleUntil - 1.1f);
-            var pop = Motion ? (age < 0.15f ? 0.4f + age / 0.15f * 0.75f : 1.15f - Mathf.Min(0.15f, (age - 0.15f) * 1.5f)) : 1;
-            _bubble.style.scale = new Scale(new Vector3(pop, pop, 1));
-            _bubble.style.opacity = Mathf.Clamp01((_bubbleUntil - _time) / 0.25f);
-        }
-
         // ================================================================== hens, eggs, popups, HUD
         void UpdateHens(float dt)
         {
             var idleAllowed = Motion && T.AllowIdleMotion && S.henIdleMotion;
+            var w = _henRow.layout.width;
             for (var i = 0; i < 3; i++)
             {
-                var busyLane = false;
+                var busy = false;
                 foreach (var e in _g.Eggs)
-                    if ((e.Lane >= 0 ? e.Lane : GameEngine.NearestLane(e.X)) == i && e.Y < _p.CatchY) busyLane = true;
-                _hens[i].Update(_time, Motion, idleAllowed && !busyLane);
+                    if ((e.Hen >= 0 ? e.Hen : GameEngine.NearestLane(e.X)) == i && e.Y < 0.3f) busy = true;
+                var walking = _g.WalkingHen == i && _phase == Phase.Playing;
+                if (w > 0) _hens[i].View.style.left = _g.HenX[i] * w - 28;
+                _hens[i].Update(_time, Motion, idleAllowed && !busy && !walking, walking);
             }
         }
 
@@ -790,7 +685,6 @@ namespace EggBasket.Main
         {
             var aw = _arena.layout.width;
             if (aw <= 0) return;
-            var rimY = RimY();
             var colourful = S.mode == GameMode.Colour;
             var seen = new HashSet<int>();
             foreach (var egg in _g.Eggs)
@@ -830,7 +724,7 @@ namespace EggBasket.Main
                 }
                 var w = _p.EggW * aw;
                 var h = w * 44f / 36f;
-                var y = egg.Y / _p.CatchY * rimY;
+                var y = egg.Y * _arena.layout.height;
                 holder.style.width = w;
                 holder.style.height = h;
                 holder.style.left = egg.X * aw - w / 2;
@@ -934,7 +828,7 @@ namespace EggBasket.Main
             return o;
         }
 
-        public void Update(float time, bool motion, bool idle)
+        public void Update(float time, bool motion, bool idle, bool walking = false)
         {
             float[] pose = null;
             var layAge = time - _layAt;
@@ -942,6 +836,18 @@ namespace EggBasket.Main
             {
                 pose = Sample(LayKeys, layAge / LaySec);
             }
+            else if (walking && motion)
+            {
+                // Waddle: little steps with a side-to-side tilt while she walks to the next lane.
+                var step = time * 10f;
+                View.style.rotate = new Rotate(Angle.Degrees(Mathf.Sin(step) * 8f));
+                View.style.translate = new Translate(0, -Mathf.Abs(Mathf.Sin(step)) * 4f);
+                View.style.scale = new Scale(Vector3.one);
+                var wing = Mathf.Sin(step) > 0 ? -12f : 0f;
+                if (Mathf.Abs(_wing - wing) > 0.5f) { _wing = wing; View.Redraw(); }
+                return;
+            }
+            View.style.rotate = new Rotate(Angle.Degrees(0));
             else if (idle)
             {
                 var k = Mathf.Repeat(time - _delay, _period) / _period;
