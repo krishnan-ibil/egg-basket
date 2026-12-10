@@ -84,7 +84,7 @@ namespace EggBasket.Tests
         [Test]
         public void GameEndsAfterSessionLength()
         {
-            var p = GameEngine.ParamsFrom(S(s => { s.mode = GameMode.Classic; s.sessionLength = 10; s.speed = Speed.Fast; }), 0.5f);
+            var p = GameEngine.ParamsFrom(S(s => { s.mode = GameMode.Classic; s.lives = false; s.sessionLength = 10; s.speed = Speed.Fast; }), 0.5f);
             var g = GameEngine.NewGame(p, 9);
             var ev = Run(g, p, 120);
             Assert.That(ev.Count(e => e.Type == GameEventType.Done), Is.EqualTo(1));
