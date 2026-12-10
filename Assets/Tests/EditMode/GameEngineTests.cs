@@ -197,13 +197,23 @@ namespace EggBasket.Tests
         }
 
         [Test]
-        public void FixedGameIsTenEggsAndThreeHearts()
+        public void ClassicGoesOnUntilTheHeartsRunOut()
         {
             var s = new Settings { sessionLength = 20, lives = false, speed = Speed.Slow };
             s.Normalize();
             var p = GameEngine.ParamsFrom(s, 0.5f);
-            Assert.AreEqual(10, p.Total);
+            Assert.AreEqual(int.MaxValue, p.Total);
             Assert.AreEqual(3, p.Lives);
+            var g = GameEngine.NewGame(p, 5);
+            g.Spawned = 1000;
+            Assert.AreEqual(GameEngine.MaxRamp, GameEngine.Ramp(g, p), 1e-5);
+            // Nobody moves the basket: eggs only miss, so the game ends on the third lost heart.
+            var ev = new List<GameEvent>();
+            var game = GameEngine.NewGame(p, 5);
+            game.BasketX = -5;
+            for (var t = 0f; t < 120 && !game.Finished; t += 1f / 60) ev.AddRange(GameEngine.Step(game, p, 1f / 60));
+            Assert.That(game.Finished);
+            Assert.AreEqual(0, game.LivesLeft);
         }
     }
 }

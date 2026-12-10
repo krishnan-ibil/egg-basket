@@ -25,7 +25,7 @@ namespace EggBasket.Core
         public float BasketW;
         public float CatchY = 0.8f;
         public int EggsAtOnce;
-        /// <summary>Eggs per game; int.MaxValue = endless (free play).</summary>
+        /// <summary>Eggs per game; int.MaxValue = endless (free play, and classic with hearts: play until the hearts run out).</summary>
         public int Total;
         public int SpawnLimit;
         public bool Calm;
@@ -107,7 +107,8 @@ namespace EggBasket.Core
             var sizeScale = aspect > 1 ? Math.Min(1f, 1.4f / aspect) : 1f;
             var basketW = BasketOf(s.basketSize) * sizeScale;
             if (lanes) basketW = Math.Max(basketW, 0.24f);
-            var endless = s.mode == GameMode.Free;
+            // Classic with hearts has no egg limit: eggs keep coming (faster) until all hearts are gone.
+            var endless = s.mode == GameMode.Free || (s.mode == GameMode.Classic && s.lives);
             return new GameParams
             {
                 Speed = SpeedOf(s.speed),
@@ -131,8 +132,11 @@ namespace EggBasket.Core
             };
         }
 
-        /// <summary>Speed-up for the current egg: 1.0 for the first egg, +RampPerEgg for each one after it.</summary>
-        public static float Ramp(GameState g, GameParams p) => 1 + p.RampPerEgg * Math.Max(0, g.Spawned - 1);
+        /// <summary>Most the speed-up can reach (so a long game stays catchable).</summary>
+        public const float MaxRamp = 2.8f;
+
+        /// <summary>Speed-up for the current egg: 1.0 for the first egg, +RampPerEgg for each one after it, up to MaxRamp.</summary>
+        public static float Ramp(GameState g, GameParams p) => Math.Min(MaxRamp, 1 + p.RampPerEgg * Math.Max(0, g.Spawned - 1));
 
         public static GameState NewGame(GameParams p, uint? seed = null)
         {
@@ -368,7 +372,8 @@ namespace EggBasket.Core
         public static int StarsFor(int caught, int total, bool calm)
         {
             if (calm) return 3;
-            var r = total > 0 && total != int.MaxValue ? (float)caught / total : 0;
+            if (total == int.MaxValue || total <= 0) return caught >= 20 ? 3 : caught >= 10 ? 2 : 1; // endless: by eggs caught
+            var r = (float)caught / total;
             return r >= 0.8f ? 3 : r >= 0.5f ? 2 : 1;
         }
 
