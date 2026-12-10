@@ -112,7 +112,7 @@ namespace EggBasket.Tests
         {
             var p = GameEngine.ParamsFrom(S(s => { s.mode = GameMode.Classic; s.lanes = LaneMode.Free; }), 0.5f);
             var g = GameEngine.NewGame(p, 3);
-            GameEngine.Step(g, p, 0.016f);
+            for (var i = 0; i < 120 && g.Eggs.Count == 0; i++) GameEngine.Step(g, p, 1f / 60f); // hen walks, then lays
             var egg = g.Eggs[0];
             g.BasketX = egg.X;
             var ev = Run(g, p, 10);
@@ -127,7 +127,7 @@ namespace EggBasket.Tests
         {
             var p = GameEngine.ParamsFrom(S(s => { s.mode = GameMode.Classic; s.lanes = LaneMode.Free; }), 0.5f);
             var g = GameEngine.NewGame(p, 3);
-            GameEngine.Step(g, p, 0.016f);
+            for (var i = 0; i < 120 && g.Eggs.Count == 0; i++) GameEngine.Step(g, p, 1f / 60f); // hen walks, then lays
             g.BasketX = g.Eggs[0].X > 0.5f ? 0.05f : 0.95f;
             var ev = Run(g, p, 12);
             Assert.That(ev.Any(e => e.Type == GameEventType.Miss));
