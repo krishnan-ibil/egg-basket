@@ -136,5 +136,52 @@ namespace EggBasket.Tests
             for (var i = 0; i <= 12; i++) { x = 0.1 + i * (2.0 / 30); v = f.Filter(x, i * 1000.0 / 30); }
             Assert.That(x - v, Is.LessThan(0.04));
         }
+
+        [Test]
+        public void FilterVelocityFollowsASteadyMove()
+        {
+            var f = Tracking.MakeFilter(1, TrackPoint.Finger);
+            for (var i = 0; i <= 20; i++) f.Filter(0.1 + i * (1.5 / 30), i * 1000.0 / 30); // 1.5 widths per second
+            Assert.AreEqual(1.5, f.Velocity, 0.2);
+        }
+
+        [Test]
+        public void PredictLeadsAMovingFinger()
+        {
+            Assert.AreEqual(0.5f + 2f * 0.05f, Tracking.Predict(0.5f, 2f, 0.05f, 0.12f), 1e-5);
+            Assert.AreEqual(0.5f - 2f * 0.05f, Tracking.Predict(0.5f, -2f, 0.05f, 0.12f), 1e-5);
+        }
+
+        [Test]
+        public void PredictNeverLeadsTooFar()
+        {
+            Assert.AreEqual(0.62f, Tracking.Predict(0.5f, 10f, 0.15f, 0.12f), 1e-5);
+            Assert.AreEqual(0.38f, Tracking.Predict(0.5f, -10f, 0.15f, 0.12f), 1e-5);
+        }
+
+        [Test]
+        public void RestingFingerDoesNotDrift()
+        {
+            Assert.AreEqual(0.5f, Tracking.Predict(0.5f, 0.03f, 0.1f, 0.12f), 1e-6);
+            Assert.AreEqual(0.5f, Tracking.Predict(0.5f, 0f, 0.1f, 0.12f), 1e-6);
+        }
+
+        [Test]
+        public void PredictionCutsTheLagOfAFastMove()
+        {
+            // Finger sweeps at 2 widths/s, camera result arrives 80 ms late: prediction should land much closer to
+            // where the finger really is now than the plain filtered value.
+            var f = Tracking.MakeFilter(1, TrackPoint.Finger);
+            const double late = 0.08;
+            double filtered = 0, truthNow = 0;
+            for (var i = 0; i <= 12; i++)
+            {
+                var t = i / 30.0;
+                filtered = f.Filter(0.1 + 2.0 * t, t * 1000);
+                truthNow = 0.1 + 2.0 * (t + late);
+            }
+            var predicted = Tracking.Predict((float)filtered, (float)f.Velocity, (float)late, 0.2f);
+            Assert.That(System.Math.Abs(truthNow - predicted), Is.LessThan(System.Math.Abs(truthNow - filtered) / 3));
+        }
     }
 }

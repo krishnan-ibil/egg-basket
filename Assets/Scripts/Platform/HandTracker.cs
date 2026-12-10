@@ -6,6 +6,7 @@ using Mediapipe.Tasks.Vision.Core;
 using Mediapipe.Tasks.Vision.HandLandmarker;
 using Mediapipe.Unity.Experimental;
 using RotationAngle = Mediapipe.Unity.RotationAngle;
+using GpuManager = Mediapipe.Unity.GpuManager;
 using EggBasket.Core;
 using UnityEngine;
 using UnityEngine.Networking;
@@ -57,7 +58,24 @@ namespace EggBasket.Platform
         readonly System.Collections.Generic.List<int> _candidateIndex = new System.Collections.Generic.List<int>();
         HandSample _latest;
         float _curledSince = -1;
-        float _frameTime;
+        float _frameTime; // capture time (Time.unscaledTime) of the frame whose result is being handled
+
+        // Speed measurements. The MediaPipe callback runs on another thread, so it uses a Stopwatch clock.
+        static readonly System.Diagnostics.Stopwatch Clock = System.Diagnostics.Stopwatch.StartNew();
+        struct Sent { public long Ts; public float UnityTime; public double ClockSec; }
+        readonly Sent[] _sent = new Sent[16];
+        int _sentNext;
+        volatile bool _inFlight;
+        double _inFlightSince;
+        double _lastResultSec = -1;
+        int _results;
+
+        /// <summary>Hand-tracking results per second (smoothed), 0 until known.</summary>
+        public float DetectFps { get; private set; }
+        /// <summary>Camera capture → result delay in milliseconds (smoothed), 0 until known.</summary>
+        public float LatencyMs { get; private set; }
+        /// <summary>"GPU" or "CPU": where the hand model runs.</summary>
+        public string Engine { get; private set; } = "";
 
         WebCamTexture _cam;
         HandLandmarker _landmarker;
@@ -112,6 +130,7 @@ namespace EggBasket.Platform
             _landmarker = null;
             _pool?.Dispose();
             _pool = null;
+            _inFlight = false;
         }
 
         IEnumerator Run()
@@ -155,22 +174,16 @@ namespace EggBasket.Platform
                 }
             }
 
-            // 3. Landmarker (CPU delegate: works on every phone and in the emulator without GPU setup).
-            try
+            // 3. Landmarker: GPU is 2-4x faster for the hand model; fall back to CPU if the phone can't do it.
+            var useGpu = SystemInfo.graphicsDeviceType == UnityEngine.Rendering.GraphicsDeviceType.OpenGLES3;
+            if (useGpu)
             {
-                var options = new HandLandmarkerOptions(
-                    new BaseOptions(BaseOptions.Delegate.CPU, modelAssetBuffer: _model),
-                    RunningMode.LIVE_STREAM,
-                    numHands: 2, // see a second hand so we can ignore it (and keep following the player's hand)
-                    minHandDetectionConfidence: 0.5f,
-                    minHandPresenceConfidence: 0.5f,
-                    minTrackingConfidence: 0.5f,
-                    resultCallback: OnResult);
-                _landmarker = HandLandmarker.CreateFromOptions(options);
+                if (!GpuManager.IsInitialized) yield return GpuManager.Initialize();
+                useGpu = GpuManager.IsInitialized && GpuManager.GpuResources != null;
             }
-            catch (Exception e)
+            if (!CreateLandmarker(useGpu) && !(useGpu && CreateLandmarker(false)))
             {
-                Fail("Hand tracking could not start: " + e.Message);
+                Fail("Hand tracking could not start: " + Error);
                 yield break;
             }
 
@@ -180,7 +193,7 @@ namespace EggBasket.Platform
                 if (d.isFrontFacing) { device = d.name; break; }
             if (device == null && WebCamTexture.devices.Length > 0) device = WebCamTexture.devices[0].name;
             if (device == null) { Fail("No camera found."); yield break; }
-            _cam = new WebCamTexture(device, 640, 480, 30);
+            _cam = new WebCamTexture(device, 640, 480, 60); // 60 fps where the camera can (less wait per frame)
             _cam.Play();
             var waited = 0f;
             while (_cam.width <= 16 && waited < 5f) { waited += Time.unscaledDeltaTime; yield return null; }
@@ -192,13 +205,29 @@ namespace EggBasket.Platform
             Status = CameraStatus.On;
 
             // 5. Feed frames
+            var feedingSince = Clock.Elapsed.TotalSeconds;
+            _results = 0;
             while (true)
             {
-                if (!_cam.didUpdateThisFrame || !_pool.TryGetTextureFrame(out var frame))
+                // GPU delegate that never answers: switch to CPU once instead of leaving the child without a basket.
+                if (Engine == "GPU" && _results == 0 && Clock.Elapsed.TotalSeconds - feedingSince > 3)
+                {
+                    Debug.LogWarning("[Hand] no results from the GPU delegate; switching to CPU");
+                    _landmarker?.Close();
+                    _landmarker = null;
+                    _inFlight = false;
+                    if (!CreateLandmarker(false)) { Fail("Hand tracking could not start: " + Error); yield break; }
+                    feedingSince = Clock.Elapsed.TotalSeconds;
+                }
+                // Only send a frame when the previous one is done, so the model always works on the newest picture.
+                var busy = _inFlight && Clock.Elapsed.TotalSeconds - _inFlightSince < 0.5;
+                if (!_cam.didUpdateThisFrame || busy || !_pool.TryGetTextureFrame(out var frame))
                 {
                     yield return null;
                     continue;
                 }
+                var capturedAt = Time.unscaledTime;
+                var capturedClock = Clock.Elapsed.TotalSeconds;
                 // Mirror the front camera so x matches what the child sees in a mirror.
                 var rotation = (RotationAngle)(((_cam.videoRotationAngle % 360) + 360) % 360);
                 var xf = ImageTransformationOptions.Build(isFront, _cam.videoVerticallyMirrored, rotation);
@@ -211,7 +240,13 @@ namespace EggBasket.Platform
                 if (ts <= _lastTimestamp) ts = _lastTimestamp + 1; // MediaPipe needs strictly increasing timestamps
                 _lastTimestamp = ts;
                 _rot = (int)xf.rotationAngle;
-                _frameTime = Time.unscaledTime;
+                lock (_lock)
+                {
+                    _sent[_sentNext] = new Sent { Ts = ts, UnityTime = capturedAt, ClockSec = capturedClock };
+                    _sentNext = (_sentNext + 1) % _sent.Length;
+                }
+                _inFlight = true;
+                _inFlightSince = Clock.Elapsed.TotalSeconds;
                 try
                 {
                     _landmarker.DetectAsync(image, ts, new ImageProcessingOptions(rotationDegrees: (int)xf.rotationAngle));
@@ -219,9 +254,65 @@ namespace EggBasket.Platform
                 catch (Exception e)
                 {
                     Debug.LogWarning("[Hand] detect failed: " + e.Message);
+                    _inFlight = false;
                 }
                 CheckLight();
             }
+        }
+
+        bool CreateLandmarker(bool gpu)
+        {
+            try
+            {
+                var options = new HandLandmarkerOptions(
+                    new BaseOptions(gpu ? BaseOptions.Delegate.GPU : BaseOptions.Delegate.CPU, modelAssetBuffer: _model),
+                    RunningMode.LIVE_STREAM,
+                    numHands: 2, // see a second hand so we can ignore it (and keep following the player's hand)
+                    minHandDetectionConfidence: 0.5f,
+                    minHandPresenceConfidence: 0.5f,
+                    minTrackingConfidence: 0.5f,
+                    resultCallback: OnResult);
+                _landmarker = gpu ? HandLandmarker.CreateFromOptions(options, GpuManager.GpuResources) : HandLandmarker.CreateFromOptions(options);
+                Engine = gpu ? "GPU" : "CPU";
+                Debug.Log("[Hand] landmarker on " + Engine);
+                return true;
+            }
+            catch (Exception e)
+            {
+                Error = e.Message;
+                Debug.LogWarning("[Hand] " + (gpu ? "GPU" : "CPU") + " landmarker failed: " + e.Message);
+                _landmarker = null;
+                return false;
+            }
+        }
+
+        /// <summary>MediaPipe thread: find when this frame was captured and update the speed numbers.</summary>
+        void NoteResult(long timestamp)
+        {
+            var now = Clock.Elapsed.TotalSeconds;
+            lock (_lock)
+            {
+                for (var i = 0; i < _sent.Length; i++)
+                {
+                    if (_sent[i].Ts != timestamp) continue;
+                    _frameTime = _sent[i].UnityTime;
+                    var latency = (float)((now - _sent[i].ClockSec) * 1000);
+                    LatencyMs = LatencyMs <= 0 ? latency : LatencyMs * 0.9f + latency * 0.1f;
+                    break;
+                }
+                if (_lastResultSec > 0)
+                {
+                    var gap = now - _lastResultSec;
+                    if (gap > 1e-3)
+                    {
+                        var fps = (float)(1 / gap);
+                        DetectFps = DetectFps <= 0 ? fps : DetectFps * 0.9f + fps * 0.1f;
+                    }
+                }
+                _lastResultSec = now;
+                _results++;
+            }
+            _inFlight = false;
         }
 
         void Fail(string message)
@@ -236,6 +327,7 @@ namespace EggBasket.Platform
         /// <summary>Called by MediaPipe on its own thread: pick a hand, compute the tracked point, store it.</summary>
         void OnResult(HandLandmarkerResult result, Mediapipe.Image image, long timestamp)
         {
+            NoteResult(timestamp);
             var sample = new HandSample { Time = _frameTime };
             var hands = result.handLandmarks;
             if (hands != null && hands.Count > 0)

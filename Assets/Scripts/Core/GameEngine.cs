@@ -48,6 +48,8 @@ namespace EggBasket.Core
         public float RampPerEgg;
         /// <summary>Hearts for classic mode; 0 = off (default, kid-safe).</summary>
         public int Lives;
+        /// <summary>Most the speed-up can reach this game (lower when the camera tracking is slow on this phone).</summary>
+        public float MaxRamp = GameEngine.MaxRamp;
     }
 
     public enum GameEventType { Spawn, Catch, Miss, Hint, Target, LetGo, Avoid, WrongColor, Assist, Adapt, LifeLost, Done }
@@ -152,9 +154,18 @@ namespace EggBasket.Core
 
         /// <summary>Most the speed-up can reach (so a long game stays catchable).</summary>
         public const float MaxRamp = 2.8f;
+        /// <summary>Speed-up cap when hand tracking runs below <see cref="SlowTrackerFps"/> on this phone.</summary>
+        public const float SlowTrackerMaxRamp = 2.2f;
+        public const float SlowTrackerFps = 20f;
+
+        /// <summary>Lower the speed cap if the camera tracking can't keep up (detections per second; 0 = unknown/touch).</summary>
+        public static void FitToTracker(GameParams p, float detectFps)
+        {
+            if (detectFps > 0 && detectFps < SlowTrackerFps) p.MaxRamp = Math.Min(p.MaxRamp, SlowTrackerMaxRamp);
+        }
 
         /// <summary>Speed-up for the current egg: 1.0 for the first egg, +RampPerEgg for each one after it, up to MaxRamp.</summary>
-        public static float Ramp(GameState g, GameParams p) => Math.Min(MaxRamp, 1 + p.RampPerEgg * Math.Max(0, g.Spawned - 1));
+        public static float Ramp(GameState g, GameParams p) => Math.Min(p.MaxRamp, 1 + p.RampPerEgg * Math.Max(0, g.Spawned - 1));
 
         public static GameState NewGame(GameParams p, uint? seed = null)
         {
@@ -272,7 +283,9 @@ namespace EggBasket.Core
 
         public static bool IsUnderBasket(Egg egg, GameState g, GameParams p)
         {
-            return Math.Abs(egg.X - g.BasketX) <= p.BasketW / 2 + p.EggW * 0.25f;
+            // Fast eggs are a little more forgiving (the hand has less time to get there).
+            var extra = 0.25f + 0.1f * (Ramp(g, p) - 1);
+            return Math.Abs(egg.X - g.BasketX) <= p.BasketW / 2 + p.EggW * extra;
         }
 
         /// <summary>Streak multiplier: x1, x2 after 3 catches in a row, x3 after 6.</summary>

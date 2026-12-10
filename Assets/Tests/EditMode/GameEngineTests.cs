@@ -253,6 +253,35 @@ namespace EggBasket.Tests
             Assert.AreEqual(a.Eggs.Select(e => e.X), b.Eggs.Select(e => e.X));
         }
         [Test]
+        public void SlowTrackerCapsTheSpeed()
+        {
+            var p = GameEngine.ParamsFrom(S(s => s.mode = GameMode.Classic), 0.5f);
+            GameEngine.FitToTracker(p, 30);
+            Assert.AreEqual(GameEngine.MaxRamp, p.MaxRamp);
+            GameEngine.FitToTracker(p, 0);
+            Assert.AreEqual(GameEngine.MaxRamp, p.MaxRamp, "unknown / touch keeps the normal cap");
+            GameEngine.FitToTracker(p, 12);
+            Assert.AreEqual(GameEngine.SlowTrackerMaxRamp, p.MaxRamp);
+            var g = GameEngine.NewGame(p, 1);
+            g.Spawned = 1000;
+            Assert.AreEqual(GameEngine.SlowTrackerMaxRamp, GameEngine.Ramp(g, p), 1e-5);
+        }
+
+        [Test]
+        public void FastEggsAreALittleMoreForgiving()
+        {
+            var p = GameEngine.ParamsFrom(S(s => s.mode = GameMode.Classic), 0.5f);
+            var g = GameEngine.NewGame(p, 1);
+            var reachSlow = p.BasketW / 2 + p.EggW * 0.25f;
+            var egg = new Egg { X = 0.5f + reachSlow + p.EggW * 0.1f };
+            g.BasketX = 0.5f;
+            g.Spawned = 1;
+            Assert.That(GameEngine.IsUnderBasket(egg, g, p), Is.False);
+            g.Spawned = 30; // ramp at the cap
+            Assert.That(GameEngine.IsUnderBasket(egg, g, p));
+        }
+
+        [Test]
         public void ClassicEggsSpeedUpEggByEgg()
         {
             var p = GameEngine.ParamsFrom(S(s => s.mode = GameMode.Classic), 0.5f);

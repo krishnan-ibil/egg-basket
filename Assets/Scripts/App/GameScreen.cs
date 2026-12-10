@@ -31,6 +31,7 @@ namespace EggBasket.Main
         float _handHeld = 0.5f, _handHeldY = 0.75f;
         float _lastSampleTime = -1;
         OneEuro _filter, _filterY;
+        double _baseCutoff;
         float _handSeenSince = -1, _handLostAt = -1;
         float _reachMin = 1, _reachMax = 0;
         float _lastDarkWarning = -99;
@@ -64,6 +65,7 @@ namespace EggBasket.Main
             _g = GameEngine.NewGame(_p);
             _filter = Tracking.MakeFilter(S.smoothing, S.trackPoint);
             _filterY = Tracking.MakeFilter(S.smoothing, S.trackPoint);
+            _baseCutoff = _filter.MinCutoff;
             if (UsesHand)
             {
                 App.Hand.ResetHandLock(); // follow the first hand seen this game; ignore any other hand
@@ -305,6 +307,8 @@ namespace EggBasket.Main
             {
                 _phase = Phase.Playing;
                 _startedAt = Time.unscaledTime;
+                // A phone whose hand tracking is slow gets a lower top speed, so the eggs stay catchable.
+                if (UsesHand) GameEngine.FitToTracker(_p, App.Hand.DetectFps);
                 App.Audio.Play(Sfx.Start);
                 ShowCard(false);
             }
@@ -327,7 +331,11 @@ namespace EggBasket.Main
             App.Audio.SetGuide(false);
             if (reason == PauseReason.User)
             {
-                _overlay.Q<VisualElement>("readout").Q<Label>().text = _p.Total == int.MaxValue ? $"{_g.Caught} eggs so far" : $"{_g.Caught} of {_p.Total} eggs so far";
+                var readout = _p.Total == int.MaxValue ? $"{_g.Caught} eggs so far" : $"{_g.Caught} of {_p.Total} eggs so far";
+                var hand = App.Hand;
+                if (UsesHand && hand.DetectFps > 0)
+                    readout += $"\ncamera {hand.DetectFps:0} fps, {hand.LatencyMs:0} ms ({hand.Engine})";
+                _overlay.Q<VisualElement>("readout").Q<Label>().text = readout;
                 _overlay.Hidden(false);
                 Say(Strings.Resting);
             }
@@ -520,18 +528,25 @@ namespace EggBasket.Main
                 if (_handSeenSince < 0) _handSeenSince = now;
                 _reachMin = Mathf.Min(_reachMin, s.X);
                 _reachMax = Mathf.Max(_reachMax, s.X);
+                // Faster eggs: less smoothing and a smaller dead zone, so the basket is snappier when it matters.
+                var ramp = _phase == Phase.Playing ? GameEngine.Ramp(_g, _p) : 1f;
                 if (s.Time != _lastSampleTime)
                 {
                     // Filter each camera sample once, stamped with its capture time (not the render frame).
                     _lastSampleTime = s.Time;
-                    var filtered = (float)_filter.Filter(s.X, s.Time * 1000.0);
-                    var mapped = Tracking.MapToScreen(filtered, S.calMinX, S.calMaxX);
-                    var dz = S.trackPoint == TrackPoint.Finger ? 0.008f : 0.005f;
-                    _handHeld = Tracking.DeadZone(mapped, _handHeld, dz);
-                    // Height: finger high in the camera = basket high. The middle 60 % of the picture covers the full range.
-                    var fy = (float)_filterY.Filter(s.Y, s.Time * 1000.0);
-                    _handHeldY = Tracking.DeadZone(Tracking.MapToScreen(fy, 0.2f, 0.8f), _handHeldY, dz);
+                    _filter.MinCutoff = _filterY.MinCutoff = _baseCutoff * ramp;
+                    _filter.Filter(s.X, s.Time * 1000.0);
+                    _filterY.Filter(s.Y, s.Time * 1000.0);
                 }
+                // Every frame: lead the finger by how old the camera picture is (capture → now, plus one frame to the
+                // screen), using its measured speed. The basket sits where the finger is now and moves at 60 fps.
+                var ahead = Mathf.Min(0.15f, now - s.Time + 1f / 60f);
+                var px = Tracking.Predict((float)_filter.Value, (float)_filter.Velocity, ahead, 0.08f);
+                var py = Tracking.Predict((float)_filterY.Value, (float)_filterY.Velocity, ahead, 0.08f);
+                var dz = (S.trackPoint == TrackPoint.Finger ? 0.008f : 0.005f) / ramp;
+                _handHeld = Tracking.DeadZone(Tracking.MapToScreen(px, S.calMinX, S.calMaxX), _handHeld, dz);
+                // Height: finger high in the camera = basket high. The middle 60 % of the picture covers the full range.
+                _handHeldY = Tracking.DeadZone(Tracking.MapToScreen(py, 0.2f, 0.8f), _handHeldY, dz);
 
                 if (_phase == Phase.Ready && now - _handSeenSince > 0.9f) StartOrResume();
                 else if (_phase == Phase.Paused && _pause == PauseReason.HandLost && now - _handSeenSince > 0.6f) StartOrResume();
@@ -572,7 +587,8 @@ namespace EggBasket.Main
                 ty = Mathf.Lerp(HighestRim, low, _handHeldY);
             }
             ty = Mathf.Clamp(ty, HighestRim, low);
-            var k = Motion ? 1 - Mathf.Exp(-dt * 40) : 1;
+            var follow = 40f * (_phase == Phase.Playing ? GameEngine.Ramp(_g, _p) : 1f);
+            var k = Motion ? 1 - Mathf.Exp(-dt * follow) : 1;
             _displayX = Mathf.Lerp(_displayX, tx, k);
             _displayY = Mathf.Lerp(_displayY, ty, k);
             _g.BasketX = _displayX;

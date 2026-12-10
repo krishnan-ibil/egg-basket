@@ -15,6 +15,17 @@ namespace EggBasket.Core
         double _dx;
         double _tPrev;
 
+        /// <summary>
+        /// Speed of the tracked point (units per second), for predicting where it is now. Measured from the raw samples
+        /// (the filter's own derivative over-reads during a move because it includes the filter's lag).
+        /// </summary>
+        public double Velocity => _vel;
+        double _vel;
+        double _rawPrev;
+        const double VelocityCutoff = 2.0;
+        /// <summary>Last filtered value (or the input if nothing has been filtered yet).</summary>
+        public double Value => _x ?? 0;
+
         public OneEuro(double minCutoff, double beta, double dCutoff = 1)
         {
             MinCutoff = minCutoff;
@@ -32,6 +43,7 @@ namespace EggBasket.Core
         {
             _x = null;
             _dx = 0;
+            _vel = 0;
         }
 
         public double Filter(double value, double tMs)
@@ -40,10 +52,14 @@ namespace EggBasket.Core
             {
                 _x = value;
                 _tPrev = tMs;
+                _rawPrev = value;
+                _vel = 0;
                 return value;
             }
             var dt = Math.Max(1e-3, (tMs - _tPrev) / 1000);
             _tPrev = tMs;
+            _vel += Alpha(VelocityCutoff, dt) * ((value - _rawPrev) / dt - _vel);
+            _rawPrev = value;
             var rawDx = (value - _x.Value) / dt;
             _dx += Alpha(DCutoff, dt) * (rawDx - _dx);
             var cutoff = MinCutoff + Beta * Math.Abs(_dx);
@@ -94,6 +110,23 @@ namespace EggBasket.Core
         public static float DeadZone(float target, float held, float deadZone)
         {
             return Math.Abs(target - held) < deadZone ? held : target;
+        }
+
+        /// <summary>
+        /// Lead a moving point by its velocity to make up for camera + detection delay: where the finger is NOW,
+        /// not where it was when the frame was taken. The lead is capped at <paramref name="maxLead"/> and fades to
+        /// nothing when the point is nearly still, so a resting finger never drifts.
+        /// </summary>
+        public static float Predict(float x, float velocity, float aheadSec, float maxLead)
+        {
+            const float still = 0.05f, moving = 0.3f; // units per second
+            var speed = Math.Abs(velocity);
+            if (speed <= still || aheadSec <= 0) return x;
+            var fade = Math.Min(1f, (speed - still) / (moving - still));
+            var lead = velocity * aheadSec * fade;
+            if (lead > maxLead) lead = maxLead;
+            if (lead < -maxLead) lead = -maxLead;
+            return x + lead;
         }
 
         public static readonly float[] Lanes = { 1f / 6f, 1f / 2f, 5f / 6f };
