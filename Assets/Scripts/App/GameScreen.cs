@@ -50,6 +50,8 @@ namespace EggBasket.Main
         readonly List<Popup> _popups = new List<Popup>();
         CameraPreview _preview;
         VisualElement _henRow;
+        ParticleLayer _fx;
+        VectorView[] _clouds;
         float? _guidedX;
 
         sealed class Popup { public Label Label; public float X, Y, Age; }
@@ -83,12 +85,15 @@ namespace EggBasket.Main
             Host.Add(new GradientView(T.SkyTop, T.SkyBottom).Fill());
             if (T.Scenery)
             {
-                var clouds = Ui.Box().Absolute(16, 64, 16).Row(Justify.SpaceBetween, Align.FlexStart).NoPick();
-                clouds.Add(new VectorView((p, r) => Art.CloudBig(p, r, WithAlpha(T.Cloud, 0.8f))).Size(84, 36));
-                var small = new VectorView((p, r) => Art.CloudSmall(p, r, WithAlpha(T.Cloud, 0.8f))).Size(68, 28);
-                small.style.marginTop = 24;
-                clouds.Add(small);
-                Host.Add(clouds);
+                // Farm backdrop (sun, hills, barn, fence, meadow) behind the play area; the basket rests on the meadow.
+                Host.Add(new VectorView((p, r) => Scenery.Farm(p, r, T, 0.6f)).Fill());
+                _clouds = new[]
+                {
+                    new VectorView((p, r) => Art.CloudBig(p, r, WithAlpha(T.Cloud, 0.85f))).Absolute(0, 70).Size(84, 36),
+                    new VectorView((p, r) => Art.CloudSmall(p, r, WithAlpha(T.Cloud, 0.75f))).Absolute(0, 112).Size(68, 28),
+                    new VectorView((p, r) => Art.CloudSmall(p, r, WithAlpha(T.Cloud, 0.6f))).Absolute(0, 150).Size(52, 22),
+                };
+                foreach (var c in _clouds) Host.Add(c);
             }
 
             var page = Ui.Box().Grow().Column();
@@ -96,6 +101,11 @@ namespace EggBasket.Main
             page.Add(BuildHud());
             page.Add(BuildPerch());
             page.Add(BuildArena());
+
+            // Sparkles, splats and feathers above the play area (never catches taps).
+            _fx = new ParticleLayer();
+            _fx.Fill();
+            Host.Add(_fx);
 
             BuildPauseSheet();
             UpdateHud();
@@ -195,9 +205,7 @@ namespace EggBasket.Main
                 _hens[i] = hen;
             }
             perch.Add(_henRow);
-            var beam = Ui.Box().Size(null, 14).Bg(T.Wood).NoPick();
-            beam.style.borderTopWidth = beam.style.borderBottomWidth = 2;
-            beam.style.borderTopColor = beam.style.borderBottomColor = T.Ink;
+            var beam = new VectorView((p, r) => Scenery.Beam(p, r, T)).Size(null, 20);
             beam.style.marginTop = -6;
             perch.Add(beam);
             return perch;
@@ -529,6 +537,8 @@ namespace EggBasket.Main
             UpdateHud();
             UpdateLaneLabels();
             _guided.Redraw();
+            _fx.Step(dt);
+            DriftClouds();
         }
 
         void UpdateHandInput(float now)
@@ -651,7 +661,13 @@ namespace EggBasket.Main
             {
                 case GameEventType.Spawn:
                 {
-                    LayEgg(egg.Hen >= 0 ? egg.Hen : GameEngine.NearestLane(egg.X));
+                    var henIndex = Mathf.Clamp(egg.Hen >= 0 ? egg.Hen : GameEngine.NearestLane(egg.X), 0, 2);
+                    LayEgg(henIndex);
+                    if (Motion && T.Scenery)
+                    {
+                        var hb = _hens[henIndex].View.worldBound;
+                        _fx.Feathers(_fx.WorldToLocal(new Vector2(hb.center.x, hb.yMax - 6)), T.Hens[henIndex], T.Ink, 13);
+                    }
                     if (S.henVoice == HenVoice.Off) App.Audio.Play(Sfx.Spawn, pan);
                     else App.Audio.PlayHen(S.henVoice, pan, egg.Kind == EggKind.Golden);
                     _guidedX = null;
@@ -667,6 +683,12 @@ namespace EggBasket.Main
                     App.Audio.Play(Sfx.Catch, pan);
                     App.Haptic(Buzz.Success);
                     var golden = egg.Kind == EggKind.Golden;
+                    if (Motion)
+                    {
+                        var at = ArenaToFx(egg.X * _arena.layout.width, RimY());
+                        if (golden) _fx.Burst(at, new[] { Theme.Golden, Color.white, Theme.Hex("#FFE08A") }, 18, 280, 10);
+                        else _fx.Burst(at, new[] { Color.white, T.Accent, Theme.Hex("#BFE9E3") }, 10, 200, 7);
+                    }
                     AddPopup(egg.X, golden ? "Golden Catch!" : S.showScoreDetails ? $"+{ev.Points}" : "+1");
                     var n = _g.Caught;
                     if (S.mode == GameMode.Counting)
@@ -679,6 +701,7 @@ namespace EggBasket.Main
                     break;
                 }
                 case GameEventType.Miss:
+                    SplatEgg(egg);
                     App.Audio.Play(Sfx.Miss, pan);
                     App.Haptic(Buzz.Light);
                     Say(Strings.Pick(Strings.Nearly));
@@ -693,6 +716,7 @@ namespace EggBasket.Main
                     Say($"That one was {Strings.ColorName(egg.Color)}. Look for {Strings.ColorName(_p.TargetColor)}!");
                     break;
                 case GameEventType.Avoid:
+                    if (egg.Y >= 1) SplatEgg(egg); // the spotty egg was let fall
                     Say(egg.Y < 1 ? "Let the spotty eggs fall!" : "Good thinking! You let it fall.");
                     break;
                 case GameEventType.LifeLost:
@@ -705,6 +729,19 @@ namespace EggBasket.Main
         }
 
         string Where(Egg e) => GameEngine.SideName(e.X);
+
+        /// <summary>Cracked egg on the grass where it landed.</summary>
+        void SplatEgg(Egg egg)
+        {
+            if (!Motion) return;
+            var aw = _arena.layout.width;
+            var ah = _arena.layout.height;
+            if (aw <= 0) return;
+            var rotten = egg.Kind == EggKind.Rotten;
+            var shell = rotten ? Theme.Rotten : egg.Kind == EggKind.Golden ? Theme.Golden : S.mode == GameMode.Colour ? Theme.EggColorOf(egg.Color) : Theme.FarmEgg;
+            var yolk = rotten ? Theme.Hex("#9AA84A") : Theme.Hex("#FFB627");
+            _fx.Splat(ArenaToFx(egg.X * aw, ah - 10), shell, yolk, T.Ink, _p.EggW * aw * 1.3f);
+        }
 
         void LayEgg(int henIndex)
         {
@@ -812,6 +849,25 @@ namespace EggBasket.Main
                 p.Label.style.opacity = Mathf.Clamp01(1.4f - p.Age);
             }
         }
+
+        /// <summary>Clouds drift slowly from left to right and wrap around (still when motion is reduced).</summary>
+        void DriftClouds()
+        {
+            if (_clouds == null) return;
+            var w = Host.layout.width;
+            if (w <= 0) return;
+            float[] speed = { 9f, 6f, 4f };
+            float[] offset = { 0.1f, 0.62f, 0.35f };
+            for (var i = 0; i < _clouds.Length; i++)
+            {
+                var span = w + 120;
+                var x = Motion ? Mathf.Repeat(offset[i] * span + _time * speed[i], span) - 100 : offset[i] * w;
+                _clouds[i].style.left = x;
+            }
+        }
+
+        /// <summary>A point in the play area (pixels) in the effects layer's coordinates.</summary>
+        Vector2 ArenaToFx(float x, float y) => _arena.ChangeCoordinatesTo(_fx, new Vector2(x, y));
 
         /// <summary>Fingers control: highlight the lane number the child is showing.</summary>
         void UpdateLaneLabels()

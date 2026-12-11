@@ -19,6 +19,7 @@ namespace EggBasket.Main
         protected override void Build()
         {
             Host.Add(new GradientView(T.SkyTop, T.SkyBottom).Fill());
+            if (T.Scenery) Host.Add(new VectorView((p, r) => Scenery.Farm(p, r, T, 0.72f)).Fill());
             var scroll = new ScrollView(ScrollViewMode.Vertical).Grow();
             scroll.contentContainer.Column(Justify.Center, Align.Center).Pad(20, 24);
             scroll.contentContainer.style.minHeight = Length.Percent(100);
@@ -30,13 +31,24 @@ namespace EggBasket.Main
             kicker.style.letterSpacing = 2;
             c.Add(kicker);
             c.Add(Ui.Text("Egg Basket", 40, T.OnSurface, Ui.Display));
+            // Three hens on their rafter, an egg on its way down and a basket that already has a few eggs.
             c.Add(new VectorView((p, r) =>
             {
-                var size = Mathf.Min(r.width / 3.6f, r.height);
-                Art.Hen(p, new Rect(r.center.x - size * 1.6f, r.y, size * 1.12f, size), T, T.Hens[0], 0);
-                Art.Egg(p, new Rect(r.center.x - size * 0.25f, r.y + size * 0.25f, size * 0.55f, size * 0.7f), T, EggKind.Golden, EggColor.Blue, false, false);
-                Art.Basket(p, new Rect(r.center.x + size * 0.45f, r.y + size * 0.3f, size * 1.25f, size * 0.68f), T);
-            }).Size(260, 72));
+                var hen = Mathf.Min(r.width / 6.2f, r.height * 0.5f);
+                var beamY = r.y + hen * 0.95f;
+                Scenery.Beam(p, new Rect(r.x + r.width * 0.02f, beamY, r.width * 0.62f, hen * 0.36f), T);
+                for (var i = 0; i < 3; i++)
+                    Art.Hen(p, new Rect(r.x + r.width * 0.04f + i * hen * 1.25f, beamY - hen * 0.86f, hen * 1.12f, hen), T, T.Hens[i], i == 1 ? -18 : 0);
+                var ew = hen * 0.42f;
+                Art.Egg(p, new Rect(r.x + r.width * 0.04f + hen * 1.25f + hen * 0.35f, beamY + hen * 0.5f, ew, ew * 44f / 36f), T, EggKind.Golden, EggColor.Blue, false, false);
+                var bw = r.width * 0.34f;
+                var bh = bw * 52f / 96f;
+                var bx = r.xMax - bw - r.width * 0.02f;
+                var by = r.yMax - bh;
+                for (var i = 0; i < 3; i++)
+                    Art.Egg(p, new Rect(bx + bw * (0.24f + i * 0.17f), by - ew * 0.55f + (i == 1 ? -ew * 0.15f : 0), ew, ew * 44f / 36f), T, EggKind.Normal, EggColor.Blue, false, false);
+                Art.Basket(p, new Rect(bx, by, bw, bh), T);
+            }).Size(300, 130));
             c.Add(Ui.Text($"Best {S.bestScore:N0}", 14, T.OnSurfaceVariant, Ui.Mono));
             c.Add(Ui.Text("How do you want to play?", 20, T.OnSurface, Ui.DisplayBold));
 

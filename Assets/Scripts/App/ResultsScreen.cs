@@ -11,6 +11,9 @@ namespace EggBasket.Main
     {
         readonly int _caught, _total, _stars, _points;
         string _summary;
+        ParticleLayer _confetti;
+        float _age;
+        int _waves;
 
         public ResultsScreen(int caught, int total, int stars, int points)
         {
@@ -23,6 +26,7 @@ namespace EggBasket.Main
         protected override void Build()
         {
             Host.Add(new GradientView(T.SkyTop, T.SkyBottom).Fill());
+            if (T.Scenery) Host.Add(new VectorView((p, r) => Scenery.Farm(p, r, T, 0.74f)).Fill());
             var c = Ui.Box().Grow().Column(Justify.Center, Align.Center).Pad(24, 24);
             Host.Add(c);
             var name = S.childName.Trim();
@@ -31,11 +35,15 @@ namespace EggBasket.Main
                        $"You caught {_caught} {(_caught == 1 ? "egg" : "eggs")}. You earned {_stars} {(_stars == 1 ? "star" : "stars")}!" +
                        (voiceOn ? " Say start to play again, or home to finish." : "");
 
+            // Trophy with a proud hen beside it.
             c.Add(new VectorView((p, r) =>
             {
-                var size = Mathf.Min(r.height, r.width / 3.4f);
-                Art.Hen(p, new Rect(r.center.x - size * 0.56f, r.y, size * 1.12f, size), T, T.Hens[0], -20);
-            }).Size(260, 90));
+                var th = r.height;
+                var tw = th * 80f / 90f;
+                Scenery.Trophy(p, new Rect(r.center.x - tw / 2, r.y, tw, th), T);
+                var hen = th * 0.5f;
+                Art.Hen(p, new Rect(r.center.x + tw * 0.45f, r.yMax - hen, hen * 1.12f, hen), T, T.Hens[1], -20);
+            }).Size(260, 120));
             c.Add(Ui.Text(name.Length > 0 ? $"Well done, {name}!" : "Well done!", 32, T.OnSurface, Ui.Display));
 
             var stars = Ui.Box().Row(Justify.Center);
@@ -63,7 +71,29 @@ namespace EggBasket.Main
             buttons.Gap(12);
             c.Add(buttons);
             c.Gap(16);
+
+            // Confetti for the celebration (not with reduced motion).
+            if (!S.reducedMotion)
+            {
+                _confetti = new ParticleLayer();
+                _confetti.Fill();
+                Host.Add(_confetti);
+            }
             Say(_summary);
+        }
+
+        public override void Tick(float dt)
+        {
+            if (_confetti == null) return;
+            _age += dt;
+            // Two waves of confetti, once the screen has its size.
+            if (_waves < 2 && _age > 0.15f + _waves * 1.4f && Host.layout.width > 0)
+            {
+                _waves++;
+                var area = new Rect(0, 0, Host.layout.width, Host.layout.height);
+                _confetti.Confetti(area, new[] { T.Accent, T.Primary, Theme.Hex("#FF8A80"), Theme.Hex("#8FD3FF"), Theme.Golden }, 40);
+            }
+            _confetti.Step(dt);
         }
 
         public override void OnVoice(VoiceCommand c)

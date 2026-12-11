@@ -213,19 +213,45 @@ namespace EggBasket.UI
             p.Stroke();
         }
 
-        /// <summary>Hen from the mockup (viewBox 56×50). Wings rotate about their own centres.</summary>
+        static Color Shade(Color c, float k) => Color.Lerp(c, new Color(0.42f, 0.36f, 0.34f, c.a), k);
+        static Color Light(Color c, float k) => Color.Lerp(c, new Color(1f, 0.98f, 0.94f, c.a), k);
+        static Color Alpha(Color c, float a) => new Color(c.r, c.g, c.b, a);
+
+        /// <summary>
+        /// Hen (viewBox 56×50), soft storybook shading: darker underside with a lighter body on top, a cream belly,
+        /// filled wings, rosy cheeks, eye shine, a wattle and a soft shadow on the rafter. Wings rotate for flaps.
+        /// </summary>
         public static void Hen(Painter2D p, Rect r, Theme t, Color body, float wingDeg)
         {
             var s = new Svg(r, 56, 50);
             var w = Mathf.Max(1f, (t.OutlineWidth + 0.5f) * s.Scale);
-            s.Ellipse(p, 28, 31, 18, 15); FillStroke(p, body, t.Ink, w);
-            s.Circle(p, 28, 17, 10); FillStroke(p, body, t.Ink, w);
+            // soft shadow where she sits
+            s.Ellipse(p, 28, 47.5f, 15, 2.2f); FillStroke(p, Alpha(Color.black, 0.13f), t.Ink, 0);
+            // body: shaded base + lighter body + belly
+            s.Ellipse(p, 28, 31, 18, 15); FillStroke(p, Shade(body, 0.22f), t.Ink, 0);
+            s.Ellipse(p, 27, 29.5f, 16.5f, 13); FillStroke(p, body, t.Ink, 0);
+            s.Ellipse(p, 28, 35, 10, 8); FillStroke(p, Light(body, 0.55f), t.Ink, 0);
+            s.Ellipse(p, 28, 31, 18, 15); FillStroke(p, Color.clear, t.Ink, w);
+            // wings (filled, flap about their roots)
+            var wing = Shade(body, 0.16f);
+            s.Rotated(-wingDeg, 14f, 28f).Path(p, "M13 27C11 33 14 39 21 39C23 35 22 29 13 27Z"); FillStroke(p, wing, t.Ink, w * 0.8f);
+            s.Rotated(wingDeg, 42f, 28f).Path(p, "M43 27C45 33 42 39 35 39C33 35 34 29 43 27Z"); FillStroke(p, wing, t.Ink, w * 0.8f);
+            // head
+            s.Circle(p, 28, 17, 10); FillStroke(p, Shade(body, 0.18f), t.Ink, 0);
+            s.Circle(p, 27.3f, 16.2f, 8.8f); FillStroke(p, body, t.Ink, 0);
+            s.Circle(p, 28, 17, 10); FillStroke(p, Color.clear, t.Ink, w);
             s.Path(p, "M24 7C24 4.5 26 3 28 5C30 3 32 4.5 32 7"); FillStroke(p, t.Comb, t.Ink, w * 0.8f);
+            // cheeks
+            s.Circle(p, 21.2f, 19.5f, 2.3f); FillStroke(p, Alpha(Theme.Hex("#FF8A80"), 0.45f), t.Ink, 0);
+            s.Circle(p, 34.8f, 19.5f, 2.3f); FillStroke(p, Alpha(Theme.Hex("#FF8A80"), 0.45f), t.Ink, 0);
+            // wattle + beak
+            s.Path(p, "M28 21.5C26.6 23 26.8 25.6 28 26C29.2 25.6 29.4 23 28 21.5Z"); FillStroke(p, t.Comb, t.Ink, w * 0.6f);
             s.Path(p, "M25 18L28 22L31 18Z"); FillStroke(p, t.Beak, t.Ink, w * 0.8f);
-            s.Circle(p, 23.5f, 15.5f, 1.8f); FillStroke(p, t.Ink, t.Ink, 0);
-            s.Circle(p, 32.5f, 15.5f, 1.8f); FillStroke(p, t.Ink, t.Ink, 0);
-            s.Rotated(-wingDeg, 19.5f, 29.5f).Path(p, "M16 32C16 27 21 25 23 31"); StrokeOnly(p, t.Ink, w * 0.8f);
-            s.Rotated(wingDeg, 36.5f, 29.5f).Path(p, "M40 32C40 27 35 25 33 31"); StrokeOnly(p, t.Ink, w * 0.8f);
+            // eyes with shine
+            s.Circle(p, 23.5f, 15.5f, 1.9f); FillStroke(p, t.Ink, t.Ink, 0);
+            s.Circle(p, 32.5f, 15.5f, 1.9f); FillStroke(p, t.Ink, t.Ink, 0);
+            s.Circle(p, 23f, 14.9f, 0.65f); FillStroke(p, Color.white, t.Ink, 0);
+            s.Circle(p, 32f, 14.9f, 0.65f); FillStroke(p, Color.white, t.Ink, 0);
         }
 
         /// <summary>
@@ -234,26 +260,61 @@ namespace EggBasket.UI
         /// </summary>
         public static void Egg(Painter2D p, Rect r, Theme t, EggKind kind, EggColor color, bool colourful, bool marker)
         {
+            const string shape = "M18 3C10.5 3 4 16 4 27C4 35.8 10.2 41 18 41C25.8 41 32 35.8 32 27C32 16 25.5 3 18 3Z";
             var s = new Svg(r, 36, 44);
             var w = Mathf.Max(1f, (t.OutlineWidth + 0.5f) * s.Scale);
             var fill = kind == EggKind.Golden ? Theme.Golden : kind == EggKind.Rotten ? Theme.Rotten : colourful ? Theme.EggColorOf(color) : Theme.FarmEgg;
-            s.Path(p, "M18 3C10.5 3 4 16 4 27C4 35.8 10.2 41 18 41C25.8 41 32 35.8 32 27C32 16 25.5 3 18 3Z");
-            FillStroke(p, fill, t.Ink, w);
+            // Soft round shading: darker shell, then two lighter, smaller copies nudged up-left (light from the top left).
+            s.Path(p, shape); FillStroke(p, Shade(fill, kind == EggKind.Normal && !colourful ? 0.16f : 0.22f), t.Ink, 0);
+            Inset(r, 0.93f, -0.02f, -0.02f).Path(p, shape); FillStroke(p, Shade(fill, 0.08f), t.Ink, 0);
+            Inset(r, 0.82f, -0.05f, -0.05f).Path(p, shape); FillStroke(p, fill, t.Ink, 0);
+            s.Path(p, shape); FillStroke(p, Color.clear, t.Ink, w);
             if (kind == EggKind.Rotten)
             {
                 s.Path(p, "M13 20L18 24L14 29L20 33"); StrokeOnly(p, t.Ink, w * 0.8f);
                 s.Circle(p, 24, 19, 2.2f); FillStroke(p, t.Ink, t.Ink, 0);
+                s.Circle(p, 11, 31, 1.6f); FillStroke(p, Alpha(t.Ink, 0.6f), t.Ink, 0);
                 return;
             }
-            s.Path(p, "M11 18C12 13 14 9 16 8"); StrokeOnly(p, new Color(1, 1, 1, 0.75f), w);
+            // highlight
+            s.Path(p, "M11 18C12 13 14 9 16 8"); StrokeOnly(p, new Color(1, 1, 1, 0.85f), w * 1.2f);
+            s.Circle(p, 10.5f, 22, 1.3f); FillStroke(p, new Color(1, 1, 1, 0.7f), t.Ink, 0);
             if (kind == EggKind.Golden)
             {
                 Star(p, s, 18, 27, 7);
                 p.fillColor = t.OnAccent;
                 p.Fill();
+                // shine glints
+                Glint(p, s, 27, 11, 4.2f);
+                Glint(p, s, 9, 33, 2.6f);
                 return;
             }
             if (marker && colourful) Shape(p, s, (int)color, 18, 27, 6.5f, t.Ink);
+        }
+
+        /// <summary>The same viewBox drawn smaller (scale k) and nudged by (dx, dy) of the rect, for layered shading.</summary>
+        static Svg Inset(Rect r, float k, float dx, float dy)
+        {
+            var w = r.width * k;
+            var h = r.height * k;
+            return new Svg(new Rect(r.x + (r.width - w) / 2 + r.width * dx, r.y + (r.height - h) / 2 + r.height * dy, w, h), 36, 44);
+        }
+
+        /// <summary>Four-point white twinkle.</summary>
+        static void Glint(Painter2D p, Svg s, float cx, float cy, float size)
+        {
+            p.BeginPath();
+            p.MoveTo(s.P(cx, cy - size));
+            p.LineTo(s.P(cx + size * 0.25f, cy - size * 0.25f));
+            p.LineTo(s.P(cx + size, cy));
+            p.LineTo(s.P(cx + size * 0.25f, cy + size * 0.25f));
+            p.LineTo(s.P(cx, cy + size));
+            p.LineTo(s.P(cx - size * 0.25f, cy + size * 0.25f));
+            p.LineTo(s.P(cx - size, cy));
+            p.LineTo(s.P(cx - size * 0.25f, cy - size * 0.25f));
+            p.ClosePath();
+            p.fillColor = Color.white;
+            p.Fill();
         }
 
         /// <summary>Shape marker per egg colour: 0 circle (blue), 1 star (red), 2 triangle (yellow), 3 square (green).</summary>
@@ -301,15 +362,50 @@ namespace EggBasket.UI
             p.ClosePath();
         }
 
-        /// <summary>Woven willow basket (viewBox 96×52).</summary>
+        /// <summary>
+        /// Woven willow basket (viewBox 96×52): soft shadow on the grass, alternating woven rows with staggered
+        /// stakes, a braided rim with a highlight.
+        /// </summary>
         public static void Basket(Painter2D p, Rect r, Theme t)
         {
             var s = new Svg(r, 96, 52);
             var w = Mathf.Max(1f, (t.OutlineWidth + 0.5f) * s.Scale);
-            s.Path(p, "M10 14H86L76 46C74.8 48.5 72.2 50 69.4 50H26.6C23.8 50 21.2 48.5 20 46L10 14Z"); FillStroke(p, t.Wood, t.Ink, w);
-            s.RoundRect(p, 4, 8, 88, 10, 5); FillStroke(p, t.Accent, t.Ink, w);
-            s.Path(p, "M22 25H74M25 35H71"); StrokeOnly(p, t.WoodDark, w);
-            s.Path(p, "M34 18L36 48M48 18V48M62 18L60 48"); StrokeOnly(p, t.WoodDark, w);
+            const string body = "M10 14H86L76 46C74.8 48.5 72.2 50 69.4 50H26.6C23.8 50 21.2 48.5 20 46L10 14Z";
+            s.Ellipse(p, 48, 50.5f, 36, 2); FillStroke(p, Alpha(Color.black, 0.14f), t.Ink, 0);
+            s.Path(p, body); FillStroke(p, t.Wood, t.Ink, 0);
+            // woven rows: alternate light/dark bands inside the tapered body
+            float Left(float y) => 10 + (y - 14) * 10f / 32f;
+            float Right(float y) => 86 - (y - 14) * 10f / 32f;
+            var rows = new[] { 18f, 25f, 32f, 39f, 46f };
+            for (var i = 0; i < rows.Length - 1; i++)
+            {
+                var y0 = rows[i];
+                var y1 = rows[i + 1];
+                p.BeginPath();
+                p.MoveTo(s.P(Left(y0), y0)); p.LineTo(s.P(Right(y0), y0));
+                p.LineTo(s.P(Right(y1), y1)); p.LineTo(s.P(Left(y1), y1));
+                p.ClosePath();
+                p.fillColor = i % 2 == 0 ? Light(t.Wood, 0.18f) : Shade(t.Wood, 0.12f);
+                p.Fill();
+                // staggered stakes peeking through the weave
+                for (var x = 22f + (i % 2) * 6; x < 76; x += 12)
+                {
+                    if (x < Left(y1) + 2 || x > Right(y1) - 2) continue;
+                    p.BeginPath(); p.MoveTo(s.P(x, y0 + 1.2f)); p.LineTo(s.P(x, y1 - 1.2f));
+                    StrokeOnly(p, Alpha(t.WoodDark, 0.75f), w * 0.9f);
+                }
+            }
+            s.Path(p, "M22 25H74M25 32H71M27 39H69"); StrokeOnly(p, Alpha(t.WoodDark, 0.55f), w * 0.6f);
+            s.Path(p, body); FillStroke(p, Color.clear, t.Ink, w);
+            // braided rim
+            s.RoundRect(p, 4, 8, 88, 10, 5); FillStroke(p, t.Accent, t.Ink, 0);
+            s.RoundRect(p, 6, 9, 84, 3.4f, 1.7f); FillStroke(p, Alpha(Color.white, 0.35f), t.Ink, 0);
+            for (var x = 10f; x < 88; x += 7)
+            {
+                p.BeginPath(); p.MoveTo(s.P(x, 16.5f)); p.LineTo(s.P(x + 4, 9.5f));
+                StrokeOnly(p, Alpha(Shade(t.Accent, 0.35f), 0.7f), w * 0.7f);
+            }
+            s.RoundRect(p, 4, 8, 88, 10, 5); FillStroke(p, Color.clear, t.Ink, w);
         }
 
         public static void CloudBig(Painter2D p, Rect r, Color c)
