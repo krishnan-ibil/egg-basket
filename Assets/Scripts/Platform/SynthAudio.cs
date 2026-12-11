@@ -19,11 +19,9 @@ namespace EggBasket.Platform
         readonly Dictionary<Sfx, AudioClip> _sfx = new Dictionary<Sfx, AudioClip>();
         readonly List<AudioClip> _henFunny = new List<AudioClip>();
         readonly List<AudioClip> _henSoft = new List<AudioClip>();
-        // Real hen recordings (public domain, Assets/Resources/Audio/Hen): short "buk-buk"s and the egg-song cackle.
-        readonly List<AudioClip> _henBuks = new List<AudioClip>();
-        AudioClip _henCackle;
+        readonly List<AudioClip> _henSong = new List<AudioClip>(); // longer song for golden eggs
         AudioSource _henSrc;
-        int _lastBuk = -1;
+        int _lastHen = -1;
         readonly System.Random _rng = new System.Random();
         AudioClip _beepLow, _beepHigh;
         int _next;
@@ -52,11 +50,7 @@ namespace EggBasket.Platform
             // Pre-render a few random hen voices so playing one never allocates.
             for (var i = 0; i < 6; i++) _henFunny.Add(Render("hen-funny-" + i, RenderHen(false)));
             for (var i = 0; i < 3; i++) _henSoft.Add(Render("hen-soft-" + i, RenderHen(true)));
-            foreach (var clip in Resources.LoadAll<AudioClip>("Audio/Hen"))
-            {
-                if (clip.name == "cackle") _henCackle = clip;
-                else _henBuks.Add(clip);
-            }
+            for (var i = 0; i < 2; i++) _henSong.Add(Render("hen-song-" + i, RenderHen(false, true)));
             // One voice for the hens: a new lay cuts the previous cluck short instead of piling sounds up.
             _henSrc = gameObject.AddComponent<AudioSource>();
             _henSrc.playOnAwake = false;
@@ -67,34 +61,24 @@ namespace EggBasket.Platform
 
         public void Play(Sfx s, float pan = 0) => PlayClip(_sfx[s], pan);
 
-        /// <summary>The hen above the egg clucks as she lays it. Golden eggs get the full "buk-buk-ba-GAWK" egg song.</summary>
+        /// <summary>The hen above the egg clucks as she lays it (low to high). Golden eggs get a longer song.</summary>
         public void PlayHen(HenVoice voice, float pan, bool bigCackle = false)
         {
             if (voice == HenVoice.Off || !Enabled) return;
-            if (_henBuks.Count > 0)
-            {
-                AudioClip clip;
-                if (bigCackle && _henCackle != null) clip = _henCackle;
-                else
-                {
-                    // Never the same clip twice in a row, so it sounds like a real hen and not a loop.
-                    var i = _rng.Next(_henBuks.Count);
-                    if (i == _lastBuk && _henBuks.Count > 1) i = (i + 1) % _henBuks.Count;
-                    _lastBuk = i;
-                    clip = _henBuks[i];
-                }
-                // Slight random pitch so repeats sound natural; softer if the "soft" hen voice is chosen.
-                _henSrc.Stop();
-                _henSrc.clip = clip;
-                _henSrc.panStereo = Mathf.Clamp(pan, -1, 1);
-                _henSrc.pitch = 0.94f + (float)_rng.NextDouble() * 0.12f;
-                _henSrc.volume = Volume * (voice == HenVoice.Soft ? 0.55f : 1f);
-                _henSrc.Play();
-                _busyUntil = Mathf.Max(_busyUntil, Time.unscaledTime + clip.length / _henSrc.pitch + 0.15f);
-                return;
-            }
-            var list = voice == HenVoice.Funny ? _henFunny : _henSoft;
-            PlayClip(list[_rng.Next(list.Count)], pan, 0.9f + (float)_rng.NextDouble() * 0.25f);
+            var list = voice == HenVoice.Soft ? _henSoft : bigCackle ? _henSong : _henFunny;
+            // Never the same take twice in a row.
+            var i = _rng.Next(list.Count);
+            if (list.Count > 1 && i == _lastHen) i = (i + 1) % list.Count;
+            _lastHen = i;
+            var clip = list[i];
+            // One voice for the hens: a new lay cuts the previous cluck short instead of piling sounds up.
+            _henSrc.Stop();
+            _henSrc.clip = clip;
+            _henSrc.panStereo = Mathf.Clamp(pan, -1, 1);
+            _henSrc.pitch = 1;
+            _henSrc.volume = Volume;
+            _henSrc.Play();
+            _busyUntil = Mathf.Max(_busyUntil, Time.unscaledTime + clip.length + 0.15f);
         }
 
         public void SetGuide(bool on, float pan = 0, float progress = 0, float align = 0)
@@ -276,29 +260,37 @@ namespace EggBasket.Platform
             }
         }
 
-        Buffer RenderHen(bool soft)
+        /// <summary>
+        /// Cartoon hen: "bok bok bok ba-GAWK!" that climbs from low to high. Every "bok" slides up and starts higher
+        /// than the one before, and the final "GAWK" keeps rising to the top with a silly wobble.
+        /// </summary>
+        Buffer RenderHen(bool soft, bool longSong = false)
         {
-            float R(float v) => v * (0.92f + (float)_rng.NextDouble() * 0.16f);
-            var pitch = 0.9f + (float)_rng.NextDouble() * 0.25f; // every hen sounds a bit different
+            float R(float v) => v * (0.95f + (float)_rng.NextDouble() * 0.1f);
+            var pitch = 0.92f + (float)_rng.NextDouble() * 0.16f; // every hen sounds a bit different
             if (soft)
             {
-                // Calm: two quiet, low "bok"s, no squawk.
+                // Calm: two quiet "bok"s, the second a little higher, no squawk.
                 var sb = new Buffer(0.4f);
-                foreach (var w in new[] { 0f, 0.2f })
-                    HenSyllable(sb, w, new Syllable { Dur = 0.09f, F0 = R(420) * pitch, EndMul = 0.7f, Gain = 0.16f, Formant = 1000 });
+                HenSyllable(sb, 0f, new Syllable { Dur = 0.09f, F0 = R(330) * pitch, StartMul = 0.85f, EndMul = 1.15f, Gain = 0.16f, Formant = 1000 });
+                HenSyllable(sb, 0.2f, new Syllable { Dur = 0.09f, F0 = R(430) * pitch, StartMul = 0.85f, EndMul = 1.2f, Gain = 0.16f, Formant = 1100 });
                 return sb;
             }
-            var style = _rng.Next(3);
-            var boks = style == 0 ? new[] { 0f, 0.14f, 0.28f } : style == 1 ? new[] { 0f, 0.12f, 0.24f, 0.36f, 0.48f } : new[] { 0f, 0.16f };
-            var sq = boks[boks.Length - 1] + 0.17f;
-            var gawk = style == 1 ? 0.42f : 0.34f;
+            var count = longSong ? 5 : 2 + _rng.Next(3); // 2-4 boks, 5 for the golden egg
+            var gap = count >= 5 ? 0.12f : 0.14f;
+            var gawk = longSong ? 0.45f : 0.36f;
+            var sq = (count - 1) * gap + 0.17f;
             var b = new Buffer(sq + 0.1f + gawk + 0.25f);
-            for (var i = 0; i < boks.Length; i++)
-                HenSyllable(b, boks[i], new Syllable { Dur = 0.085f, F0 = R(560 + i * 25) * pitch, Gain = 0.4f, Formant = 1400 });
+            for (var i = 0; i < count; i++)
+            {
+                // Low to high: 280 Hz up to about 600 Hz across the boks, each one sliding upwards.
+                var k = count > 1 ? (float)i / (count - 1) : 1;
+                HenSyllable(b, i * gap, new Syllable { Dur = 0.085f, F0 = R(Mathf.Lerp(280, 600, k)) * pitch, StartMul = 0.8f, EndMul = 1.25f, Gain = 0.4f, Formant = 1100 + k * 500 });
+            }
             // "ba-" ...
-            HenSyllable(b, sq, new Syllable { Dur = 0.08f, F0 = 480 * pitch, EndMul = 0.8f, Gain = 0.4f, Formant = 1200 });
-            // ... "-GAWK!" rises then falls, with a silly wobble.
-            HenSyllable(b, sq + 0.1f, new Syllable { Dur = gawk, F0 = 520 * pitch, StartMul = 0.9f, PeakMul = 2.1f, EndMul = 0.8f, Wobble = 0.06f, Gain = 0.55f, Formant = 1700 });
+            HenSyllable(b, sq, new Syllable { Dur = 0.08f, F0 = 620 * pitch, StartMul = 0.9f, EndMul = 1.15f, Gain = 0.4f, Formant = 1600 });
+            // ... "-GAWK!" climbs to the top (no drop at the end), with a wobble.
+            HenSyllable(b, sq + 0.1f, new Syllable { Dur = gawk, F0 = 660 * pitch, StartMul = 1f, PeakMul = 1.5f, EndMul = 1.9f, Wobble = 0.05f, Gain = 0.55f, Formant = 1900 });
             // Egg "plop" as it pops out.
             Tone(b, 260, 0.12f, Wave.Sine, 120, 0.25f, sq + 0.1f + gawk);
             return b;
