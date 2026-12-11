@@ -26,6 +26,8 @@ namespace EggBasket.Platform
         public bool Open;
         /// <summary>True while the index finger is curled and we follow the knuckle instead of the tip.</summary>
         public bool UsingKnuckle;
+        /// <summary>Which fingers are held up (for the "show me the number" control).</summary>
+        public Fingers Fingers;
         public float Time;
     }
 
@@ -389,6 +391,15 @@ namespace EggBasket.Platform
             if (Extended(16, 14)) extended++;
             if (Extended(20, 18)) extended++;
             s.Open = extended >= 3;
+            var fingers = Fingers.None;
+            if (Extended(8, 6)) fingers |= Fingers.Index;
+            if (Extended(12, 10)) fingers |= Fingers.Middle;
+            if (Extended(16, 14)) fingers |= Fingers.Ring;
+            if (Extended(20, 18)) fingers |= Fingers.Pinky;
+            // Thumb is up/out when its tip is further from the pinky knuckle than its middle joint is, and it isn't
+            // tucked against the index knuckle (a closed fist).
+            if (Dist(4, 17) > Dist(3, 17) * 1.1f && Dist(4, 5) > Dist(5, 9) * 0.9f) fingers |= Fingers.Thumb;
+            s.Fingers = fingers;
             s.Visible = true;
 
             if (Point == TrackPoint.Palm)

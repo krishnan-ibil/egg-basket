@@ -3,7 +3,7 @@ using System.Collections.Generic;
 
 namespace EggBasket.Core
 {
-    public enum ControlMode { Hand, Touch, Voice }
+    public enum ControlMode { Hand, Touch, Voice, Fingers }
     public enum GameMode { Classic, Calm, Guided, Colour, Counting, Free }
     public enum EggColor { Blue, Red, Yellow, Green }
     public enum EggKind { Normal, Golden, Rotten }

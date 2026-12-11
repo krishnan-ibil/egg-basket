@@ -155,7 +155,8 @@ namespace EggBasket.Main
             Tts.Enabled = S.voice;
             Tts.Rate = S.voiceRate;
             Haptics.Enabled = S.vibration;
-            Hand.Point = S.trackPoint;
+            // Finger counting needs the hand to stay "visible" with any finger curled, so it tracks the palm.
+            Hand.Point = S.control == ControlMode.Fingers ? TrackPoint.Palm : S.trackPoint;
             Hand.Side = S.hand;
             _root.style.backgroundColor = Theme.SkyBottom;
             _caption.Bg(Theme.Surface).Ink(Theme.Primary, 2, false);

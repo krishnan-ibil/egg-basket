@@ -45,7 +45,9 @@ namespace EggBasket.Core
 
         public static string Instructions(GameMode mode, ControlMode control, TrackPoint point, EggColor target, int countingGoal)
         {
-            var how = control == ControlMode.Hand
+            var how = control == ControlMode.Fingers
+                ? "Show fingers to pick a lane: 1 to 4 fingers, open hand for 5, thumbs up for 6."
+                : control == ControlMode.Hand
                 ? (point == TrackPoint.Finger ? "Move your finger to move the basket." : "Move your hand to move the basket.")
                 : control == ControlMode.Voice ? "Say left, middle or right to move the basket." : "Tap a lane to move the basket.";
             switch (mode)

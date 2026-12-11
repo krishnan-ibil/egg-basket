@@ -55,13 +55,22 @@ namespace EggBasket.Main
         sealed class Popup { public Label Label; public float X, Y, Age; }
 
         bool Motion => !S.reducedMotion;
-        bool UsesHand => S.control == ControlMode.Hand;
+        bool UsesHand => S.control == ControlMode.Hand || S.control == ControlMode.Fingers;
+        /// <summary>"Show me the number": the number of fingers held up picks the lane.</summary>
+        bool UsesFingers => S.control == ControlMode.Fingers;
+        int _snapLane = -1;
+        readonly LaneStabilizer _fingerLanes = new LaneStabilizer();
+        float _lastFingerSample = -1;
+        Label[] _laneLabels;
+        int _labelLane = -1;
 
         // ================================================================== build
         protected override void Build()
         {
             var aspect = Mathf.Max(0.3f, (float)UnityEngine.Screen.width / Mathf.Max(1, UnityEngine.Screen.height));
             _p = GameEngine.ParamsFrom(S, aspect);
+            // Counting fingers takes a moment longer than pointing, so the eggs don't get quite as fast.
+            if (UsesFingers) _p.MaxRamp = Math.Min(_p.MaxRamp, GameEngine.SlowTrackerMaxRamp);
             _g = GameEngine.NewGame(_p);
             _filter = Tracking.MakeFilter(S.smoothing, S.trackPoint);
             _baseCutoff = _filter.MinCutoff;
@@ -92,7 +101,7 @@ namespace EggBasket.Main
             UpdateHud();
             ShowCard(true);
             Say(Strings.Instructions(S.mode, S.control, S.trackPoint, S.targetColor, S.countingGoal) +
-                (UsesHand ? " " + (S.trackPoint == TrackPoint.Finger ? Strings.ShowFinger : Strings.ShowHand) : " Tap start when you're ready."));
+                (UsesFingers ? "" : UsesHand ? " " + (S.trackPoint == TrackPoint.Finger ? Strings.ShowFinger : Strings.ShowHand) : " Tap start when you're ready."));
         }
 
         static Color WithAlpha(Color c, float a) => new Color(c.r, c.g, c.b, a);
@@ -211,6 +220,27 @@ namespace EggBasket.Main
                 }
             }).Fill();
             _arena.Add(_lanes);
+
+            // Fingers control: number each lane (with the hand shape) so the child knows what to show.
+            if (UsesFingers && _p.Lanes)
+            {
+                var n = _p.LaneCount;
+                var labels = Ui.Box().Absolute(0, 4, 0).Row().NoPick();
+                _laneLabels = new Label[n];
+                for (var i = 0; i < n; i++)
+                {
+                    var col = Ui.Box().Grow().Column(Justify.FlexStart, Align.Center).NoPick();
+                    col.style.width = 0;
+                    var num = Ui.Text((i + 1).ToString(), 16, T.OnSurface, Ui.DisplayBold).NoPick();
+                    num.Bg(T.Surface).Radius(999).Ink(T.Ink, 2, false).Pad(8, 0);
+                    col.Add(num);
+                    var how = Ui.Text(FingerLanes.HowTo(i + 1), 11, T.OnSurfaceVariant, Ui.Body).NoPick();
+                    col.Add(how);
+                    _laneLabels[i] = num;
+                    labels.Add(col);
+                }
+                _arena.Add(labels);
+            }
 
             _guided = new VectorView((p, r) =>
             {
@@ -373,8 +403,9 @@ namespace EggBasket.Main
             }
             else
             {
-                _cardTitle.text = UsesHand ? (S.trackPoint == TrackPoint.Finger ? "Point your finger" : "Show your hand") : "Ready?";
-                _cardBody.text = UsesHand ? "The game starts when I can see you." : Strings.Instructions(S.mode, S.control, S.trackPoint, S.targetColor, S.countingGoal);
+                _cardTitle.text = UsesFingers ? "Show me a number" : UsesHand ? (S.trackPoint == TrackPoint.Finger ? "Point your finger" : "Show your hand") : "Ready?";
+                _cardBody.text = UsesFingers ? "1 to 4 fingers, open hand for 5, thumbs up for 6. The game starts when I can see your hand."
+                    : UsesHand ? "The game starts when I can see you." : Strings.Instructions(S.mode, S.control, S.trackPoint, S.targetColor, S.countingGoal);
                 _cardButton.Hidden(false);
             }
         }
@@ -496,6 +527,7 @@ namespace EggBasket.Main
             UpdateEggs();
             UpdatePopups(dt);
             UpdateHud();
+            UpdateLaneLabels();
             _guided.Redraw();
         }
 
@@ -515,6 +547,11 @@ namespace EggBasket.Main
                 if (_handSeenSince < 0) _handSeenSince = now;
                 _reachMin = Mathf.Min(_reachMin, s.X);
                 _reachMax = Mathf.Max(_reachMax, s.X);
+                if (UsesFingers && s.Time != _lastFingerSample)
+                {
+                    _lastFingerSample = s.Time;
+                    _fingerLanes.Push(FingerLanes.LaneFor(s.Fingers));
+                }
                 // Faster eggs: less smoothing and a smaller dead zone, so the basket is snappier when it matters.
                 var ramp = _phase == Phase.Playing ? GameEngine.Ramp(_g, _p) : 1f;
                 if (s.Time != _lastSampleTime)
@@ -560,7 +597,22 @@ namespace EggBasket.Main
 
             var tx = _displayX;
             if (_dragX.HasValue) tx = _dragX.Value;
-            else if (UsesHand && App.Hand.Status == CameraStatus.On) tx = _handHeld;
+            else if (UsesHand && App.Hand.Status == CameraStatus.On)
+            {
+                var n = Math.Max(1, _p.LaneCount);
+                if (UsesFingers)
+                {
+                    // Number of fingers = lane (1-based); a fist keeps the basket where it is.
+                    if (_fingerLanes.Lane > 0) tx = GameEngine.LaneCenter(Math.Min(n, _fingerLanes.Lane) - 1, n);
+                }
+                else if (_p.Lanes)
+                {
+                    // Lane snapping: the finger only has to be roughly in a lane; the basket sits in its centre.
+                    _snapLane = Tracking.ToLane(_handHeld, _snapLane, n);
+                    tx = GameEngine.LaneCenter(_snapLane, n);
+                }
+                else tx = _handHeld;
+            }
             var follow = 40f * (_phase == Phase.Playing ? GameEngine.Ramp(_g, _p) : 1f);
             var k = Motion ? 1 - Mathf.Exp(-dt * follow) : 1;
             _displayX = Mathf.Lerp(_displayX, tx, k);
@@ -758,6 +810,19 @@ namespace EggBasket.Main
                 p.Label.style.left = Mathf.Clamp(p.X * aw - w / 2, 4, Mathf.Max(4, aw - w - 4));
                 p.Label.style.top = p.Y - (Motion ? p.Age * 40 : 0);
                 p.Label.style.opacity = Mathf.Clamp01(1.4f - p.Age);
+            }
+        }
+
+        /// <summary>Fingers control: highlight the lane number the child is showing.</summary>
+        void UpdateLaneLabels()
+        {
+            if (_laneLabels == null || _fingerLanes.Lane == _labelLane) return;
+            _labelLane = _fingerLanes.Lane;
+            for (var i = 0; i < _laneLabels.Length; i++)
+            {
+                var on = i == _labelLane - 1;
+                _laneLabels[i].Bg(on ? T.Primary : T.Surface);
+                _laneLabels[i].style.color = on ? T.OnPrimary : T.OnSurface;
             }
         }
 

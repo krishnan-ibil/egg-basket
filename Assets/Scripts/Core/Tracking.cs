@@ -129,6 +129,21 @@ namespace EggBasket.Core
             return x + lead;
         }
 
+        /// <summary>
+        /// Snap a 0..1 position to one of <paramref name="count"/> lanes. The basket only leaves its lane once the point
+        /// is 20 % of a lane past the border, so a finger resting on a border doesn't make it flicker.
+        /// </summary>
+        public static int ToLane(float x, int current, int count)
+        {
+            var lane = Math.Max(0, Math.Min(count - 1, (int)(x * count)));
+            if (current >= 0 && current < count && lane != current)
+            {
+                var w = 1f / count;
+                if (x >= current * w - 0.2f * w && x <= (current + 1) * w + 0.2f * w) return current;
+            }
+            return lane;
+        }
+
         public static readonly float[] Lanes = { 1f / 6f, 1f / 2f, 5f / 6f };
 
         /// <summary>Snap a 0..1 position to a lane, with hysteresis so tremor near a border doesn't flicker.</summary>

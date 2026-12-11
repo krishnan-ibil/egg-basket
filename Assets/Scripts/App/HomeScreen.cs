@@ -8,10 +8,11 @@ namespace EggBasket.Main
 {
     public sealed class HomeScreen : AppScreen
     {
-        readonly Button[] _controlCards = new Button[2];
+        readonly Button[] _controlCards = new Button[3];
         static readonly (ControlMode mode, string label, string hint)[] Controls =
         {
             (ControlMode.Hand, "Camera", "Point your finger"),
+            (ControlMode.Fingers, "Fingers", "Show 1 to 6"),
             (ControlMode.Touch, "Touch", "Tap or drag"),
         };
 
@@ -46,9 +47,9 @@ namespace EggBasket.Main
                 var (mode, label, hint) = Controls[i];
                 var card = Ui.Tap(() => PickControl(mode), label);
                 card.Radius(12).Ink(T.Ink).Column(Justify.Center, Align.Center).Pad(8, 10);
-                card.style.width = 148;
+                card.style.width = 104;
                 card.style.height = 118;
-                card.style.marginLeft = card.style.marginRight = 8;
+                card.style.marginLeft = card.style.marginRight = 6;
                 card.Add(ControlIcon(mode).Size(44, 38).NoPick());
                 card.Add(Ui.Text(label, 16, T.OnSurface, Ui.BodyBold).NoPick());
                 card.Add(Ui.Text(hint, 12, T.OnSurfaceVariant, Ui.Body).NoPick());
@@ -101,6 +102,37 @@ namespace EggBasket.Main
                     p.fillColor = T.Accent;
                     p.BeginPath(); p.Arc(new Vector2(cx + m * 0.38f, cy - m * 0.16f), m * 0.06f, Angle.Degrees(0), Angle.Degrees(360)); p.Fill();
                 }
+                else if (mode == ControlMode.Fingers)
+                {
+                    // Fingers: a hand holding up three fingers
+                    p.fillColor = T.Surface;
+                    p.lineWidth = 2.5f;
+                    void Finger(float x, float top, float w)
+                    {
+                        p.BeginPath();
+                        p.MoveTo(new Vector2(x - w, cy + m * 0.1f));
+                        p.LineTo(new Vector2(x - w, top + w));
+                        p.Arc(new Vector2(x, top + w), w, Angle.Degrees(180), Angle.Degrees(360));
+                        p.LineTo(new Vector2(x + w, cy + m * 0.1f));
+                        p.ClosePath();
+                        p.Fill(); p.Stroke();
+                    }
+                    var fw = m * 0.09f;
+                    Finger(cx - m * 0.22f, cy - m * 0.42f, fw);
+                    Finger(cx, cy - m * 0.5f, fw);
+                    Finger(cx + m * 0.22f, cy - m * 0.42f, fw);
+                    // palm with folded fingers
+                    p.fillColor = T.Accent;
+                    p.BeginPath();
+                    p.MoveTo(new Vector2(cx - m * 0.36f, cy));
+                    p.LineTo(new Vector2(cx + m * 0.4f, cy));
+                    p.LineTo(new Vector2(cx + m * 0.34f, cy + m * 0.46f));
+                    p.LineTo(new Vector2(cx - m * 0.3f, cy + m * 0.46f));
+                    p.ClosePath();
+                    p.Fill(); p.Stroke();
+                    p.fillColor = T.Primary;
+                    p.BeginPath(); p.Arc(new Vector2(cx, cy + m * 0.23f), m * 0.11f, Angle.Degrees(0), Angle.Degrees(360)); p.Fill();
+                }
                 else
                 {
                     // Touch: fingertip with tap ripples
@@ -120,7 +152,9 @@ namespace EggBasket.Main
             App.Save();
             App.Audio.Play(Platform.Sfx.Tap);
             RefreshControls();
-            Say(mode == ControlMode.Hand ? "Camera. Point your finger to move the basket." : "Touch. Tap or drag to move the basket.");
+            Say(mode == ControlMode.Hand ? "Camera. Point your finger to move the basket."
+                : mode == ControlMode.Fingers ? "Fingers. Show me a number! One to four fingers, an open hand for five, thumbs up for six."
+                : "Touch. Tap or drag to move the basket.");
         }
 
         void RefreshControls()
