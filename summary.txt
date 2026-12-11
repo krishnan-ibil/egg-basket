@@ -1,0 +1,118 @@
+STEP secrets license=yes email=yes password=yes serial=no
+ULF LicenseVersion=6.x
+ULF ClientProvidedVersion=2017.2.0
+ULF InitialActivationDate=2026-12-09T09:20:17
+ULF StartDate=2026-12-09T00:00:00
+ULF StopDate=2027-01-08T10:20:30
+ULF UpdateDate=2026-12-10T09:20:30
+ULF features: 33 1 12 2 24 3 36 17 19 62 60 
+STEP serial from ulf: found (length 27)
+STEP sign-in activation exit 0
+ACT CreateDirectory '/root/.cache/unity3d' failed:  (current dir: /project)
+STEP licence activated
+STEP tests exit 0
+STEP tests result total="52" passed="52" failed="0" 
+STEP build exit 0
+STEP apk 48M
+ 0.1 kb	 0.0% Packages/com.unity.timeline/Runtime/Activation/ActivationMixerPlayable.cs
+ 0.1 kb	 0.0% Packages/com.unity.timeline/Runtime/Activation/ActivationPlayableAsset.cs
+ 0.1 kb	 0.0% Packages/com.unity.timeline/Runtime/Activation/ActivationTrack.cs
+ 0.1 kb	 0.0% Packages/com.unity.timeline/Runtime/Playables/ActivationControlPlayable.cs
+Dependency assembly - System.ServiceModel.Activation.dll
+[EggBasket] Build Succeeded: /project/Builds/EggBasket-unity.apk (466 MB, 0 errors, 00:05:11.2813850)
+[Licensing::Client] Successfully queried for the EntitlementGroupsDetails
+[Licensing::Client] Successfully resolved entitlement details
+[Licensing::Module] Successfully activated the entitlement license
+----- gradle errors
+----- tail of tests.log
+Memory consumption went from 165.7 MB to 165.7 MB.
+Total: 17.666258 ms (FindLiveObjects: 0.280741 ms CreateObjectMapping: 0.091578 ms MarkObjects: 17.127044 ms  DeleteObjects: 0.027529 ms)
+Saving results to: /project/ci-logs/tests.xml
+Loaded scene 'Assets/Scenes/Main.unity'
+	Integration:            10.110 ms
+	Integration of assets:  0.002 ms
+	Thread Wait Time:       0.034 ms
+	Total Operation Time:   10.780 ms
+Unloading 1 unused Assets / (2.7 KB). Loaded Objects now: 2808.
+Memory consumption went from 165.7 MB to 165.7 MB.
+Total: 11.441370 ms (FindLiveObjects: 0.297348 ms CreateObjectMapping: 0.101432 ms MarkObjects: 10.886348 ms  DeleteObjects: 0.019452 ms)
+DisplayProgressbar: Undo
+Test run completed. Exiting with code 0 (Ok). Run completed.
+UnityEngine.Debug:ExtractStackTraceNoAlloc (byte*,int,string)
+UnityEngine.StackTraceUtility:ExtractStackTrace () (at /home/bokken/build/output/unity/unity/Runtime/Export/Scripting/StackTrace.cs:23)
+UnityEngine.DebugLogHandler:Internal_Log (UnityEngine.LogType,UnityEngine.LogOption,string,UnityEngine.Object)
+UnityEngine.DebugLogHandler:LogFormat (UnityEngine.LogType,UnityEngine.Object,string,object[])
+UnityEngine.Logger:Log (UnityEngine.LogType,object)
+UnityEngine.Debug:Log (object)
+UnityEditor.EditorApplication:Internal_CallUpdateFunctions () (at /home/bokken/build/output/unity/unity/Editor/Mono/EditorApplication.cs:412)
+MonoPathRemapper: Attempts to remap: 2861; Successful remaps: 30
+Killing ADB server in 0.03715 seconds.
+AcceleratorClientConnectionCallback - disconnected - :0
+Importing 'GUID: 0000000000000000b000000000000000 - Path: ProjectSettings/EditorBuildSettings.asset' with importer (LibraryAssetImporter)
+Imported 'GUID: 0000000000000000b000000000000000' -> (Import Result ID: 'd65d03e78b3edd94470adb48b1e7edae') in 0.001 seconds [static dependencies only]. Details - ImportResultOutputID=0a89a5c5f492143e0fa186859e17ba6f DependenciesID=4647c6b716b55d0d457189094a271bc4 StaticDependenciesID=b84388cd8d5906faa169ceafa646a2eb 
+Asset Pipeline Refresh (id=c932480d7b3f811359670c2293c31fed): Total: 0.013 seconds - Initiated by StopAssetImportingV2(NoUpdateAssetOptions)
+[Physics::Module] Cleanup current backend.
+[Physics::Module] Id: 0xf2b8ea05
+Input System module state changed to: ShutdownInProgress.
+Input Polling Thread exited.
+Input System module state changed to: Shutdown.
+[Licensing::IpcConnector] LicenseClient-root-notifications channel disconnected successfully.
+[Licensing::IpcConnector] LicenseClient-root channel disconnected successfully.
+Shut down UDS service system complete
+Lingering sessions upon destruction of worker manager
+Unity Data Store service was successfully shut down
+UDS shutting down local client system
+AcceleratorClientConnectionCallback - disconnected - :0
+Cleanup mono
+CodeReloadManager destroyed
+debugger-agent: Unable to listen on 41
+VBCSCompilerPreWarmer: requested VBCSCompiler shutdown
+Checking for leaked weakptr:
+  Found no leaked weakptrs.
+[Package Manager] Server process was shutdown
+----- tail of build.log
+Build Finished, Result: Success.
+Loaded scene 'Temp/__Backupscenes/0.backup'
+	Integration:            23.983 ms
+	Integration of assets:  0.001 ms
+	Thread Wait Time:       0.019 ms
+	Total Operation Time:   24.837 ms
+Unloading 0 unused Assets / (Unknown). Loaded Objects now: 2683.
+Memory consumption went from 178.4 MB to 178.4 MB.
+Total: 11.866110 ms (FindLiveObjects: 0.284076 ms CreateObjectMapping: 0.100920 ms MarkObjects: 11.317002 ms  DeleteObjects: 0.015018 ms)
+[Licensing::Client] Successfully resolved entitlement details
+[Licensing::Client] Successfully resolved entitlement details
+##utp:{"success":true,"type":"PlayerBuildInfo","version":2,"phase":"Immediate","time":1796971878190,"processId":696,"steps":[{"description":"Call PrepareForBuild callbacks","duration":0},{"description":"Call internal build started callbacks","duration":0},{"description":"Preprocess Player","duration":26},{"description":"Save scenes before build","duration":0},{"description":"Prepare For Build","duration":3707},{"description":"ProducePlayerScriptAssemblies","duration":4103},{"description":"Verify Build setup","duration":64},{"description":"Prepare assets for target platform","duration":2},{"description":"Prepare splash screen","duration":0},{"description":"Build scripts DLLs","duration":19},{"description":"Building scenes","duration":171},{"description":"Build GlobalGameManagers file","duration":188},{"description":"Writing asset files","duration":683},{"description":"Building Resources/unity_builtin_extra","duration":23842},{"description":"Write data build dirty tracking information","duration":36},{"description":"Postprocess built player","duration":277172},{"description":"Call Post-Process callbacks","duration":29}],"duration":310042}
+[EggBasket] Build Succeeded: /project/Builds/EggBasket-unity.apk (466 MB, 0 errors, 00:05:11.2813850)
+UnityEngine.Debug:ExtractStackTraceNoAlloc (byte*,int,string)
+UnityEngine.StackTraceUtility:ExtractStackTrace () (at /home/bokken/build/output/unity/unity/Runtime/Export/Scripting/StackTrace.cs:23)
+UnityEngine.DebugLogHandler:Internal_Log (UnityEngine.LogType,UnityEngine.LogOption,string,UnityEngine.Object)
+UnityEngine.DebugLogHandler:LogFormat (UnityEngine.LogType,UnityEngine.Object,string,object[])
+UnityEngine.Logger:Log (UnityEngine.LogType,object)
+UnityEngine.Debug:Log (object)
+EggBasket.EditorTools.BuildScript:BuildAndroid () (at Assets/Scripts/Editor/BuildScript.cs:37)
+(Filename: Assets/Scripts/Editor/BuildScript.cs Line: 37)
+MonoPathRemapper: Attempts to remap: 6278; Successful remaps: 1158
+Starting: /opt/unity/Editor/Data/PlaybackEngines/AndroidPlayer/OpenJDK/bin/java -classpath "/opt/unity/Editor/Data/PlaybackEngines/AndroidPlayer/Tools/gradle/lib/gradle-launcher-9.3.1.jar" org.gradle.launcher.GradleMain "-Dorg.gradle.jvmargs=-Xmx4096m" "--stop" 
+WorkingDir: 
+Build log was saved at '/project/build/outputs/logs/unity---stop-build.log'
+Killing ADB server in 0.043228 seconds.
+[Physics::Module] Cleanup current backend.
+[Physics::Module] Id: 0xf2b8ea05
+Input System module state changed to: ShutdownInProgress.
+Input Polling Thread exited.
+Input System module state changed to: Shutdown.
+[Licensing::IpcConnector] LicenseClient-root-notifications channel disconnected successfully.
+[Licensing::IpcConnector] LicenseClient-root channel disconnected successfully.
+Lingering sessions upon destruction of worker manager
+Unity Data Store service was successfully shut down
+UDS shutting down local client system
+Shut down UDS service system complete
+AcceleratorClientConnectionCallback - disconnected - :0
+debugger-agent: Unable to listen on 37
+Cleanup mono
+CodeReloadManager destroyed
+VBCSCompilerPreWarmer: requested VBCSCompiler shutdown
+Checking for leaked weakptr:
+  Found no leaked weakptrs.
+[Package Manager] Server process was shutdown
