@@ -65,6 +65,12 @@ if [ -f Builds/EggBasket-unity.apk ]; then note "STEP apk $(du -h Builds/EggBask
 cat ci-logs/*.log 2>/dev/null \
   | grep -E "[Ee]ntitlement|Activation|error CS|Exception:|\[EggBasket\] Build|Licens.*(fail|Fail|No valid|not |Error)|No valid Unity|Scripts have compiler errors|BuildFailedException|CommandInvokationFailure|error:|Error building" \
   | grep -v '@' | grep -viE "serial|access token" | sort | uniq | head -60 >> ci-logs/summary.txt
+# Gradle (Android packaging) explains its failures under "What went wrong".
+if [ -f ci-logs/build.log ]; then
+  { echo "----- gradle errors"
+    grep -E -A14 "What went wrong|FAILURE: Build failed|Execution failed for task" ci-logs/build.log \
+      | grep -v '@' | grep -viE "serial|access token" | head -60; } >> ci-logs/summary.txt
+fi
 # The end of each log shows why Unity stopped (crash / abort).
 for f in tests build; do
   if [ -f "ci-logs/$f.log" ]; then
