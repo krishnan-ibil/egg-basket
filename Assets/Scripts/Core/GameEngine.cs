@@ -152,10 +152,13 @@ namespace EggBasket.Core
             };
         }
 
-        /// <summary>Most the speed-up can reach (so a long game stays catchable).</summary>
-        public const float MaxRamp = 2.8f;
-        /// <summary>Speed-up cap when hand tracking runs below <see cref="SlowTrackerFps"/> on this phone.</summary>
-        public const float SlowTrackerMaxRamp = 2.2f;
+        /// <summary>Most the speed-up can reach (around egg 60), so a very long game stays catchable.</summary>
+        public const float MaxRamp = 4.0f;
+        /// <summary>Speed-up cap when hand tracking runs below <see cref="SlowTrackerFps"/> on this phone (and for finger counting).</summary>
+        public const float SlowTrackerMaxRamp = 3.0f;
+        /// <summary>After the first <see cref="FastRampEggs"/> eggs the speed keeps rising, but more gently.</summary>
+        public const int FastRampEggs = 10;
+        public const float SlowRampPerEgg = 0.04f;
         public const float SlowTrackerFps = 20f;
 
         /// <summary>Lower the speed cap if the camera tracking can't keep up (detections per second; 0 = unknown/touch).</summary>
@@ -164,8 +167,18 @@ namespace EggBasket.Core
             if (detectFps > 0 && detectFps < SlowTrackerFps) p.MaxRamp = Math.Min(p.MaxRamp, SlowTrackerMaxRamp);
         }
 
-        /// <summary>Speed-up for the current egg: 1.0 for the first egg, +RampPerEgg for each one after it, up to MaxRamp.</summary>
-        public static float Ramp(GameState g, GameParams p) => Math.Min(p.MaxRamp, 1 + p.RampPerEgg * Math.Max(0, g.Spawned - 1));
+        /// <summary>
+        /// Speed-up for the current egg: 1.0 for the first egg, +RampPerEgg for each of the next ones (quick start),
+        /// then +4 % per egg after egg 10 so every egg is still a little faster, up to the game's MaxRamp.
+        /// </summary>
+        public static float Ramp(GameState g, GameParams p)
+        {
+            if (p.RampPerEgg <= 0) return 1;
+            var n = Math.Max(0, g.Spawned - 1);
+            var quick = Math.Min(n, FastRampEggs);
+            var gentle = Math.Max(0, n - FastRampEggs);
+            return Math.Min(p.MaxRamp, 1 + p.RampPerEgg * quick + SlowRampPerEgg * gentle);
+        }
 
         public static GameState NewGame(GameParams p, uint? seed = null)
         {

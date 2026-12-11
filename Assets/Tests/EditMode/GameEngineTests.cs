@@ -282,6 +282,25 @@ namespace EggBasket.Tests
         }
 
         [Test]
+        public void SpeedKeepsRisingAfterTheQuickStart()
+        {
+            var p = GameEngine.ParamsFrom(S(s => s.mode = GameMode.Classic), 0.5f);
+            var g = GameEngine.NewGame(p, 3);
+            var last = 0f;
+            for (var n = 1; n <= 55; n++)
+            {
+                g.Spawned = n;
+                var r = GameEngine.Ramp(g, p);
+                Assert.That(r, Is.GreaterThan(last), $"egg {n} should be faster than egg {n - 1}");
+                last = r;
+            }
+            g.Spawned = 20;
+            Assert.AreEqual(2.0f + 0.04f * 9, GameEngine.Ramp(g, p), 1e-4);
+            g.Spawned = 500;
+            Assert.AreEqual(GameEngine.MaxRamp, GameEngine.Ramp(g, p), 1e-5);
+        }
+
+        [Test]
         public void ClassicEggsSpeedUpEggByEgg()
         {
             var p = GameEngine.ParamsFrom(S(s => s.mode = GameMode.Classic), 0.5f);
